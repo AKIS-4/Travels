@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand: #0f5c56;
+  --brand-deep: #0a3f3b;
+  --brand-soft: #e6f2f0;
+  --ink: #1c1917;
+  --paper: #f7f6f3;
+  --sand: #ebe7df;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-white text-stone-900;
+    font-family: var(--font-body), "Source Sans 3", system-ui, sans-serif;
+  }
+
+  .font-display {
+    font-family: var(--font-display), Fraunces, Georgia, serif;
+  }
+
+  .overflow-x-auto::-webkit-scrollbar {
+    height: 4px;
+  }
+  .overflow-x-auto::-webkit-scrollbar-track {
+    @apply bg-stone-100 rounded-full;
+  }
+  .overflow-x-auto::-webkit-scrollbar-thumb {
+    @apply bg-stone-300 rounded-full;
+  }
+}

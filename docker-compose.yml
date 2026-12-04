@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16
+    container_name: voya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voya
+      POSTGRES_PASSWORD: voya_dev_password
+      POSTGRES_DB: voya
+    ports:
+      # Host 5433 avoids clash with a system Postgres already on 5432
+      - "5433:5432"
+    volumes:
+      - voya_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voya -d voya"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  voya_pgdata:
