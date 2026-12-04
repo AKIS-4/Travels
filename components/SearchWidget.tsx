@@ -6,6 +6,8 @@ import { MapPin, Calendar, Users, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+const popularSearches = ["Goa", "Manali", "Kerala", "Kashmir", "Rajasthan", "Dubai"];
+
 export interface SearchValues {
   destination: string;
   checkin: string;
@@ -192,7 +194,7 @@ export default function SearchWidget({ onSearch }: SearchWidgetProps) {
       {/* Quick searches */}
       <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap gap-2 items-center">
         <span className="text-xs text-slate-400 font-medium mr-1">Popular:</span>
-        {Object.keys(quickSearchMap).map((tag) => (
+        {popularSearches.map((tag) => (
           <button
             key={tag}
             onClick={() => handleQuickSearch(tag)}
