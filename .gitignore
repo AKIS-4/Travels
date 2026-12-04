@@ -20,6 +20,7 @@ build/
 *.tsbuildinfo
 .wrangler/
 .vercel/
+.open-next/
 
 # Python
 __pycache__/
