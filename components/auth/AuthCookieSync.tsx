@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { getToken, syncAuthCookie } from "@/lib/auth";
 
 /**
@@ -11,7 +11,6 @@ import { getToken, syncAuthCookie } from "@/lib/auth";
 export default function AuthCookieSync() {
   const pathname = usePathname();
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   useEffect(() => {
     syncAuthCookie();
@@ -19,10 +18,9 @@ export default function AuthCookieSync() {
     if (!token) return;
 
     if (pathname === "/signin" || pathname === "/signup") {
-      const next = searchParams.get("next");
-      router.replace(next && next.startsWith("/") ? next : "/");
+      router.replace("/");
     }
-  }, [pathname, router, searchParams]);
+  }, [pathname, router]);
 
   return null;
 }

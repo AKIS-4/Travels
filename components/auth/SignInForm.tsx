@@ -2,15 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Globe, Eye, EyeOff, Mail, Lock, ArrowRight } from "lucide-react";
 import { motion } from "framer-motion";
 import { apiFetch, ApiError } from "@/lib/api";
-import { isStaffRole, setAuth, type AuthResponse } from "@/lib/auth";
+import { setAuth, type AuthResponse } from "@/lib/auth";
 
 export default function SignInForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [email, setEmail]       = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw]     = useState(false);
@@ -29,14 +28,7 @@ export default function SignInForm() {
         body: { email: email.trim(), password },
       });
       setAuth(data);
-      const next = searchParams.get("next");
-      if (next && next.startsWith("/")) {
-        router.push(next);
-      } else if (isStaffRole(data.user.role)) {
-        router.push("/backoffice/dashboard");
-      } else {
-        router.push("/dashboard/requests");
-      }
+      router.push("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Sign in failed. Please try again.");
     } finally {

@@ -56,7 +56,7 @@ export default function SignUpForm() {
         },
       });
       setAuth(data);
-      router.push("/dashboard/requests");
+      router.push("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Sign up failed. Please try again.");
     } finally {
