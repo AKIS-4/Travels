@@ -79,11 +79,10 @@ def _tour_summary(row: TourRequest) -> str:
     date_bit = (
         f" · {row.preferred_date.isoformat()}" if row.preferred_date else ""
     )
-    if row.return_date:
-        date_bit += f"–{row.return_date.isoformat()}"
+    days_bit = f" · {row.number_of_days} days"
     return (
         f"{from_bit}{row.tour_title} · {row.trip_type} · "
-        f"{row.travelers} travelers{date_bit}"
+        f"{row.travelers} travelers{date_bit}{days_bit}"
     )
 
 
@@ -250,7 +249,7 @@ def _detail_tour(row: TourRequest) -> StaffLeadDetailOut:
             "Trip type": row.trip_type,
             "Travelers": row.travelers,
             "Preferred start": _jsonable(row.preferred_date),
-            "Return date": _jsonable(row.return_date),
+            "Number of days": row.number_of_days,
             "Customer notes": row.notes or "—",
         },
     )

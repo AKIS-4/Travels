@@ -54,6 +54,7 @@ export function ServicePageHero({
   subtitle,
   compact = false,
   overlapTabs = false,
+  className,
 }: {
   eyebrow: string;
   title: string;
@@ -62,6 +63,7 @@ export function ServicePageHero({
   compact?: boolean;
   /** Extra bottom space so overlapping tabs don’t crowd the subtitle. */
   overlapTabs?: boolean;
+  className?: string;
 }) {
   return (
     <section
@@ -69,7 +71,8 @@ export function ServicePageHero({
         "bg-[var(--brand-deep)] px-4 text-center sm:px-6 lg:px-10",
         compact && !overlapTabs && "py-7 sm:py-8",
         compact && overlapTabs && "pb-12 pt-7 sm:pb-14 sm:pt-8",
-        !compact && "pb-14 pt-8 lg:pb-16 lg:pt-10"
+        !compact && "pb-14 pt-8 lg:pb-16 lg:pt-10",
+        className
       )}
     >
       <p className="mb-1.5 text-xs font-bold uppercase tracking-widest text-white/55">

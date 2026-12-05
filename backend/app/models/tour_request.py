@@ -19,7 +19,7 @@ class TourRequest(Base):
 
     departure_city: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     preferred_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    return_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    number_of_days: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     trip_type: Mapped[str] = mapped_column(String(64), nullable=False, default="Leisure")
     travelers: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
 

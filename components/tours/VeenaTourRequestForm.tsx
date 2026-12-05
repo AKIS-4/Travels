@@ -29,7 +29,7 @@ type FormState = {
   destination: string;
   departureCity: string;
   preferredDate: string;
-  returnDate: string;
+  numberOfDays: string;
   tripType: string;
   travelers: string;
   name: string;
@@ -54,7 +54,7 @@ export default function VeenaTourRequestForm() {
     destination: "",
     departureCity: "",
     preferredDate: "",
-    returnDate: "",
+    numberOfDays: "",
     tripType: "",
     travelers: "",
     name: "",
@@ -84,8 +84,14 @@ export default function VeenaTourRequestForm() {
     if (!form.destination.trim()) next.destination = "Enter where you want to go.";
     if (!form.tripType) next.tripType = "Select a trip type.";
     if (!form.preferredDate) next.preferredDate = "Select a preferred start date.";
-    if (form.returnDate && form.returnDate < form.preferredDate)
-      next.returnDate = "Return date must be after start date.";
+    const days = Number(form.numberOfDays);
+    if (
+      !form.numberOfDays ||
+      !Number.isInteger(days) ||
+      days < 1
+    ) {
+      next.numberOfDays = "Enter number of days (1 or more).";
+    }
     if (!form.travelers || Number(form.travelers) < 1)
       next.travelers = "Enter number of travelers.";
     if (!form.name.trim()) next.name = "Enter your full name.";
@@ -118,7 +124,7 @@ export default function VeenaTourRequestForm() {
           destination: form.destination.trim(),
           departure_city: form.departureCity.trim(),
           preferred_date: form.preferredDate || null,
-          return_date: form.returnDate || null,
+          number_of_days: Number(form.numberOfDays),
           trip_type: form.tripType,
           travelers: Number(form.travelers) || 1,
           name: form.name.trim(),
@@ -156,7 +162,7 @@ export default function VeenaTourRequestForm() {
             destination: "",
             departureCity: "",
             preferredDate: "",
-            returnDate: "",
+            numberOfDays: "",
             tripType: "",
             travelers: "",
             name: "",
@@ -177,7 +183,7 @@ export default function VeenaTourRequestForm() {
         compact
         eyebrow="Veena World Tours"
         title="Veena World Tours Enquiry"
-        subtitle="Share your destination and dates — our desk checks Veena World options and follows up on WhatsApp."
+        subtitle="Share your destination, start date and trip length — our desk checks Veena World options and follows up on WhatsApp."
       />
 
       <div className="w-full px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -186,7 +192,7 @@ export default function VeenaTourRequestForm() {
             <SectionHeading
               step="1"
               title="Trip details"
-              subtitle="Destination, dates and travelers."
+              subtitle="Destination, start date, number of days and travelers."
             />
             <div className="space-y-5">
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -275,26 +281,28 @@ export default function VeenaTourRequestForm() {
                   )}
                 </div>
                 <div>
-                  <label htmlFor="returnDate" className={serviceLabelClass}>
-                    Return date{" "}
-                    <span className="font-normal text-stone-400">(optional)</span>
+                  <label htmlFor="numberOfDays" className={serviceLabelClass}>
+                    Number of days
                   </label>
                   <div className="relative">
                     <FieldIcon>
                       <CalendarDays size={17} />
                     </FieldIcon>
                     <input
-                      id="returnDate"
-                      type="date"
-                      min={form.preferredDate || today}
-                      value={form.returnDate}
-                      onChange={(e) => update("returnDate", e.target.value)}
+                      id="numberOfDays"
+                      type="number"
+                      min={1}
+                      max={365}
+                      step={1}
+                      value={form.numberOfDays}
+                      onChange={(e) => update("numberOfDays", e.target.value)}
+                      placeholder="e.g. 5"
                       className={serviceInputClass}
-                      aria-invalid={Boolean(errors.returnDate)}
+                      aria-invalid={Boolean(errors.numberOfDays)}
                     />
                   </div>
-                  {errors.returnDate && (
-                    <p className="mt-1.5 text-sm text-red-600">{errors.returnDate}</p>
+                  {errors.numberOfDays && (
+                    <p className="mt-1.5 text-sm text-red-600">{errors.numberOfDays}</p>
                   )}
                 </div>
                 <div>

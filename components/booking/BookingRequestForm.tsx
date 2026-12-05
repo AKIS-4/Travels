@@ -136,7 +136,7 @@ export default function BookingRequestForm() {
       classOrType: "",
       trainNumber: mode === "train" ? current.trainNumber : "",
       trainName: mode === "train" ? current.trainName : "",
-      boardingAt: mode === "train" ? current.boardingAt : "",
+      boardingAt: current.boardingAt,
     }));
     const params = new URLSearchParams(searchParams.toString());
     params.set("mode", mode === "bus" ? "buses" : "trains");
@@ -153,6 +153,8 @@ export default function BookingRequestForm() {
     const passengers = Number(form.passengers);
     if (!form.passengers || !Number.isInteger(passengers) || passengers < 1)
       next.passengers = "Enter number of passengers.";
+    if (form.mode === "bus" && !form.boardingAt.trim())
+      next.boardingAt = "Enter the bus stand or boarding point.";
     if (!form.name.trim()) next.name = "Enter your full name.";
     if (!/^\+?[0-9\s()-]{7,18}$/.test(form.phone.trim()))
       next.phone = "Enter a valid phone number.";
@@ -190,7 +192,7 @@ export default function BookingRequestForm() {
           passengers: Number(form.passengers) || 1,
           train_number: form.mode === "train" ? form.trainNumber.trim() : "",
           train_name: form.mode === "train" ? form.trainName.trim() : "",
-          boarding_at: form.mode === "train" ? form.boardingAt.trim() : "",
+          boarding_at: form.boardingAt.trim(),
           name: form.name.trim(),
           phone: form.phone.trim(),
           email: form.email.trim(),
@@ -331,7 +333,7 @@ export default function BookingRequestForm() {
                 subtitle={
                   form.mode === "train"
                     ? "Route, date, class and train preference."
-                    : "MSRTC route, date and passengers."
+                    : "MSRTC route, date, passengers and boarding point."
                 }
               />
               <div className="space-y-5">
@@ -462,6 +464,31 @@ export default function BookingRequestForm() {
                       <p className="mt-1.5 text-sm text-red-600">{errors.passengers}</p>
                     )}
                   </div>
+
+                  {form.mode === "bus" && (
+                    <div>
+                      <label htmlFor="boardingAt" className={labelClass}>
+                        Boarding at
+                      </label>
+                      <div className="relative">
+                        <FieldIcon>
+                          <MapPin size={17} />
+                        </FieldIcon>
+                        <input
+                          id="boardingAt"
+                          value={form.boardingAt}
+                          onChange={(e) => update("boardingAt", e.target.value)}
+                          placeholder="Bus stand or boarding point"
+                          className={inputClass}
+                          aria-required
+                          aria-invalid={Boolean(errors.boardingAt)}
+                        />
+                      </div>
+                      {errors.boardingAt && (
+                        <p className="mt-1.5 text-sm text-red-600">{errors.boardingAt}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -24,7 +24,7 @@ def create_tour_request(
         tour_title=destination,
         departure_city=payload.departure_city.strip(),
         preferred_date=payload.preferred_date,
-        return_date=payload.return_date,
+        number_of_days=payload.number_of_days,
         trip_type=payload.trip_type.strip() or "Leisure",
         travelers=payload.travelers,
         name=payload.name.strip(),
@@ -48,7 +48,7 @@ def create_tour_request(
             ),
             (
                 f"Start {request.preferred_date or 'None'} · "
-                f"Return {request.return_date or 'None'}"
+                f"Days {request.number_of_days}"
             ),
             request.name,
             f"{request.phone} · {request.email}",

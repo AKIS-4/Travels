@@ -10,7 +10,7 @@ type TourRequest = {
   tour_title: string;
   departure_city: string;
   preferred_date: string | null;
-  return_date: string | null;
+  number_of_days: number;
   trip_type: string;
   travelers: number;
   status: string;
@@ -90,8 +90,8 @@ export default function DashboardToursPage() {
               <p className="text-sm text-slate-500">
                 {item.departure_city ? `${item.departure_city} → ` : ""}
                 {item.trip_type} · {item.travelers} travelers
-                {item.preferred_date ? ` · ${item.preferred_date}` : ""} ·{" "}
-                {item.status}
+                {item.preferred_date ? ` · ${item.preferred_date}` : ""}
+                {` · ${item.number_of_days} days`} · {item.status}
               </p>
             </div>
             <p className="text-xs text-slate-400">

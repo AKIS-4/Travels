@@ -77,6 +77,7 @@ function buildBrowseQuery(
   route: HireRouteMetrics | null
 ) {
   const params = new URLSearchParams({
+    mode: "cabs",
     pickup: trip.pickup,
     destination: trip.destination,
     tripType: trip.tripType,
@@ -94,7 +95,12 @@ function buildBrowseQuery(
   return params.toString();
 }
 
-export default function HireBrowseClient() {
+export default function HireBrowseClient({
+  embedded = false,
+}: {
+  /** When true, parent owns page padding / hero overlap — no second -mt strip. */
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const restoredRef = useRef(false);
@@ -161,15 +167,20 @@ export default function HireBrowseClient() {
     [departureDate, departureTime, destination, pickup, returnDate, tripType]
   );
 
+  const cabFleet = useMemo(
+    () => fleet.filter((v) => v.category === "Car"),
+    [fleet]
+  );
+
   const results = useMemo(() => {
     if (!searched || !route) return [];
-    return fleet
+    return cabFleet
       .map((vehicle) => ({
         vehicle,
         quote: estimateHireQuote(vehicle, trip, route),
       }))
       .sort((a, b) => a.quote.total - b.quote.total);
-  }, [fleet, route, searched, trip]);
+  }, [cabFleet, route, searched, trip]);
 
   const syncBrowseUrl = useCallback(
     (nextTrip: HireTripSearch, nextRoute: HireRouteMetrics | null) => {
@@ -275,19 +286,25 @@ export default function HireBrowseClient() {
   }
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-10">
-      <section className="relative z-10 mx-auto -mt-10 w-full max-w-6xl lg:-mt-12">
+    <div className={embedded ? "w-full" : "w-full px-4 sm:px-6 lg:px-10"}>
+      <section
+        className={
+          embedded
+            ? "mx-auto w-full"
+            : "relative z-10 mx-auto -mt-10 w-full max-w-6xl lg:-mt-12"
+        }
+      >
         <form
           onSubmit={runSearch}
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)]"
+          className="overflow-hidden rounded-2xl border-2 border-slate-300 bg-white shadow-[0_16px_48px_rgba(15,23,42,0.16)] ring-1 ring-black/5"
         >
-          <div className="flex gap-1 overflow-x-auto border-b border-slate-100 bg-slate-50 px-2 pt-1.5 sm:px-3">
+          <div className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-100/90 px-2 pt-1.5 sm:px-4">
             {TRIP_TYPES.map((type) => (
               <button
                 key={type}
                 type="button"
                 onClick={() => setTripType(type)}
-                className={`shrink-0 rounded-t-lg px-3 py-2 text-xs font-semibold transition sm:text-sm ${
+                className={`shrink-0 rounded-t-lg px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
                   tripType === type
                     ? "bg-white text-emerald-800 shadow-sm"
                     : "text-slate-500 hover:text-slate-800"
@@ -298,7 +315,7 @@ export default function HireBrowseClient() {
             ))}
           </div>
 
-          <div className="flex flex-col gap-2.5 px-3 pb-2.5 pt-2 lg:flex-row lg:items-end lg:gap-3 lg:px-4 lg:pb-3 lg:pt-2.5">
+          <div className="flex flex-col gap-3 bg-white px-3 pb-3.5 pt-3 lg:flex-row lg:items-end lg:gap-3.5 lg:px-5 lg:pb-4 lg:pt-3.5">
             <label className="block min-w-0 flex-1">
               <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 From
@@ -438,8 +455,8 @@ export default function HireBrowseClient() {
             </p>
             <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
               We’ll estimate distance and tolls via Google Routes, then show
-              inclusive fares for {fleet.length} vehicle
-              {fleet.length === 1 ? "" : "s"} from your fleet.
+              inclusive fares for {cabFleet.length} cab
+              {cabFleet.length === 1 ? "" : "s"} from your fleet.
             </p>
           </div>
         ) : results.length === 0 ? (

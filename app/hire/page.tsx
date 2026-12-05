@@ -1,13 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
-import HireBrowseClient from "@/components/hire/HireBrowseClient";
-import { ServicePageHero } from "@/components/ui/service-request-ui";
+import HirePageClient from "@/components/hire/HirePageClient";
 
 export const metadata: Metadata = {
   title: "Vehicle Hire — Cars & Buses — Anand Travels",
   description:
-    "Enter your trip, compare inclusive cab estimates, then open a vehicle for inclusions and booking.",
+    "Cab hire with driver, daily private-bus tickets, and whole-coach group hire from Anand Travels.",
 };
 
 export default function HirePage() {
@@ -15,13 +14,6 @@ export default function HirePage() {
     <>
       <Navbar />
       <main className="min-h-screen bg-[var(--paper)] pt-16">
-        <ServicePageHero
-          compact
-          overlapTabs
-          eyebrow="Anand Travels · Rentals"
-          title="Book a cab with driver"
-          subtitle="Enter pickup and drop, explore vehicles, then open a listing for what’s included."
-        />
         <Suspense
           fallback={
             <div className="flex justify-center px-4 py-16">
@@ -29,7 +21,7 @@ export default function HirePage() {
             </div>
           }
         >
-          <HireBrowseClient />
+          <HirePageClient />
         </Suspense>
       </main>
     </>

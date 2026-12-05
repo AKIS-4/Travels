@@ -12,6 +12,22 @@ from app.services.whatsapp import notify_template
 router = APIRouter(prefix="/ticket-requests", tags=["ticket-requests"])
 
 
+def _travel_summary(request: TicketRequest) -> str:
+    """Pack class, passengers, train, and boarding into WhatsApp variable {{3}}."""
+    parts = [
+        f"Class {request.class_or_type or 'None'}",
+        f"Passengers {request.passengers}",
+    ]
+    if request.mode == "train":
+        train = " ".join(
+            part for part in (request.train_number, request.train_name) if part
+        ).strip()
+        parts.append(f"Train {train or 'None'}")
+    boarding = (request.boarding_at or "").strip()
+    parts.append(f"Boarding {boarding or 'None'}")
+    return " · ".join(parts)
+
+
 @router.post("", response_model=TicketRequestOut, status_code=status.HTTP_201_CREATED)
 def create_ticket_request(
     payload: TicketRequestCreate,
@@ -28,7 +44,7 @@ def create_ticket_request(
         passengers=payload.passengers,
         train_number=(payload.train_number or "").strip() if payload.mode == "train" else "",
         train_name=(payload.train_name or "").strip() if payload.mode == "train" else "",
-        boarding_at=(payload.boarding_at or "").strip() if payload.mode == "train" else "",
+        boarding_at=(payload.boarding_at or "").strip(),
         name=payload.name.strip(),
         phone=payload.phone.strip(),
         email=str(payload.email).lower().strip(),
@@ -38,20 +54,12 @@ def create_ticket_request(
     db.add(request)
     db.commit()
     db.refresh(request)
-    train = " ".join(
-        part for part in (request.train_number, request.train_name) if part
-    ).strip()
     notify_template(
         get_settings().whatsapp_template_ticket,
         [
             f"New {request.mode} ticket request #{request.id}",
             f"{request.from_city} to {request.to_city} · Date {request.journey_date}",
-            (
-                f"Class {request.class_or_type or 'None'} · "
-                f"Passengers {request.passengers} · "
-                f"Train {train or 'None'} · "
-                f"Boarding {request.boarding_at or 'None'}"
-            ),
+            _travel_summary(request),
             request.name,
             f"{request.phone} · {request.email}",
             request.notes or "None",

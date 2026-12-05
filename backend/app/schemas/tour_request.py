@@ -7,7 +7,7 @@ class TourRequestCreate(BaseModel):
     destination: str = Field(min_length=1, max_length=255)
     departure_city: str = Field(default="", max_length=255)
     preferred_date: date | None = None
-    return_date: date | None = None
+    number_of_days: int = Field(ge=1, le=365)
     trip_type: str = Field(default="Leisure", max_length=64)
     travelers: int = Field(default=2, ge=1, le=50)
     name: str = Field(min_length=1, max_length=255)
@@ -24,7 +24,7 @@ class TourRequestOut(BaseModel):
     tour_title: str
     departure_city: str
     preferred_date: date | None
-    return_date: date | None
+    number_of_days: int
     trip_type: str
     travelers: int
     name: str
