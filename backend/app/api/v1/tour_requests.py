@@ -21,7 +21,7 @@ def create_tour_request(
     destination = payload.destination.strip()
     request = TourRequest(
         user_id=current_user.id,
-        tour_title=destination,
+        destination=destination,
         departure_city=payload.departure_city.strip(),
         preferred_date=payload.preferred_date,
         number_of_days=payload.number_of_days,
@@ -41,7 +41,7 @@ def create_tour_request(
         [
             f"New tour enquiry #{request.id}",
             (
-                f"{request.tour_title} · "
+                f"{request.destination} · "
                 f"From {request.departure_city or 'None'} · "
                 f"{request.trip_type} · "
                 f"{request.travelers} travelers"

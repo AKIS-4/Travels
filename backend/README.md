@@ -1,6 +1,6 @@
 # Voya API (FastAPI + Postgres)
 
-Backend for auth, lead forms (hire/tickets/forex/import-export/Veena tours), and office ERP.
+Backend for auth, lead forms (hire/tickets/forex/Veena tours), and office ERP.
 
 ## Prerequisites
 

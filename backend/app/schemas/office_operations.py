@@ -11,11 +11,8 @@ def _cfg() -> ConfigDict:
 
 class OfficeBookingIn(BaseModel):
     model_config = _cfg()
-    dsNo: str = Field(default="", alias="ds_no")
-    bookingNo: str = Field(min_length=1, max_length=64, alias="booking_no")
-    dateTime: str = Field(default="", alias="date_time")
+    bookingNo: str = Field(default="", max_length=64, alias="booking_no")
     client: str = ""
-    guest: str = ""
     guestPhone: str = Field(default="", alias="guest_phone")
     reporting: str = ""
     trip: str = ""
@@ -33,12 +30,10 @@ class OfficeBookingIn(BaseModel):
     driverPhone: str = Field(default="", alias="driver_phone")
     driverAdvance: float = Field(default=0, alias="driver_advance")
     status: str = ""
-    location: str = ""
     chart: str = "duty"
     dutyDate: str = Field(default="", alias="duty_date")
     closingDate: str = Field(default="", alias="closing_date")
     reportingTime: str = Field(default="", alias="reporting_time")
-    startTime: str = Field(default="", alias="start_time")
     booker: str = ""
     reference: str = ""
     dropAddress: str = Field(default="", alias="drop_address")
@@ -47,7 +42,6 @@ class OfficeBookingIn(BaseModel):
     maxKm: float = Field(default=0, alias="max_km")
     maxHr: float = Field(default=0, alias="max_hr")
     amount: float = 0
-    debitCreditTo: str = Field(default="", alias="debit_credit_to")
     paymentMode: str = Field(default="", alias="payment_mode")
     garageStartKms: float = Field(default=0, alias="garage_start_kms")
     startKms: float = Field(default=0, alias="start_kms")
@@ -60,6 +54,7 @@ class OfficeBookingIn(BaseModel):
     closeDutyDate: str = Field(default="", alias="close_duty_date")
     toll: float = 0
     parking: float = 0
+    dieselExpense: float = Field(default=0, alias="diesel_expense")
     ledgerId: Optional[int] = Field(default=None, alias="ledger_id")
     registeredVehicleId: Optional[int] = Field(default=None, alias="registered_vehicle_id")
     employeeId: Optional[int] = Field(default=None, alias="employee_id")
@@ -67,26 +62,7 @@ class OfficeBookingIn(BaseModel):
 
 class OfficeBookingOut(OfficeBookingIn):
     id: int
-
-
-class BookingPaymentIn(BaseModel):
-    model_config = _cfg()
-    kind: str = Field(pattern="^(advance|driver_pay)$")
-    ledgerId: Optional[int] = Field(default=None, alias="ledger_id")
-    ledgerName: str = Field(default="", alias="ledger_name")
-    creditDebitTo: str = Field(default="", alias="credit_debit_to")
-    amount: float = 0
-
-
-class BookingPaymentOut(BaseModel):
-    model_config = _cfg()
-    id: int
-    officeBookingId: int = Field(alias="office_booking_id")
-    kind: str
-    ledgerId: Optional[int] = None
-    ledgerName: str = ""
-    creditDebitTo: str = ""
-    amount: float = 0
+    vehicleKind: str = Field(default="", alias="vehicle_kind")
 
 
 class MultiDutyRowOut(BaseModel):
@@ -94,8 +70,8 @@ class MultiDutyRowOut(BaseModel):
     id: int
     bookingNo: str
     client: str
-    guest: str
-    dateTime: str
+    dutyDate: str
+    reportingTime: str
     trip: str
     vehType: str
     amount: float
@@ -115,8 +91,8 @@ class MultiDutyInvoiceLineOut(BaseModel):
     officeBookingId: int
     bookingNo: str
     client: str
-    guest: str
-    dateTime: str
+    dutyDate: str
+    reportingTime: str
     trip: str
     vehType: str
     amount: float
@@ -198,3 +174,4 @@ class PrintInvoiceOut(BaseModel):
     source: str = "manual"
     officeBookingId: Optional[int] = None
     ledgerId: Optional[int] = None
+

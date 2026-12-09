@@ -17,17 +17,25 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "tour_requests",
-        sa.Column(
-            "number_of_days",
-            sa.Integer(),
-            nullable=False,
-            server_default="1",
-        ),
-    )
-    op.alter_column("tour_requests", "number_of_days", server_default=None)
-    op.drop_column("tour_requests", "return_date")
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    cols = {c["name"] for c in inspector.get_columns("tour_requests")}
+
+    if "number_of_days" not in cols:
+        op.add_column(
+            "tour_requests",
+            sa.Column(
+                "number_of_days",
+                sa.Integer(),
+                nullable=False,
+                server_default="1",
+            ),
+        )
+        op.alter_column("tour_requests", "number_of_days", server_default=None)
+
+    cols = {c["name"] for c in inspector.get_columns("tour_requests")}
+    if "return_date" in cols:
+        op.drop_column("tour_requests", "return_date")
 
 
 def downgrade() -> None:

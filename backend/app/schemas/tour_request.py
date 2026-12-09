@@ -21,7 +21,7 @@ class TourRequestOut(BaseModel):
 
     id: int
     user_id: int
-    tour_title: str
+    destination: str
     departure_city: str
     preferred_date: date | None
     number_of_days: int
@@ -32,6 +32,5 @@ class TourRequestOut(BaseModel):
     email: EmailStr
     notes: str
     status: str
-    staff_notes: str
     created_at: datetime
     updated_at: datetime

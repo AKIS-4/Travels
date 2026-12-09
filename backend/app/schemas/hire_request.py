@@ -1,14 +1,11 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class HireRequestCreate(BaseModel):
-    vehicle_type_id: Optional[int] = Field(default=None, ge=1)
-    vehicle: str = Field(default="", max_length=64)
-    vehicle_variant: str = Field(default="", max_length=128)
+    vehicle_type_id: int = Field(ge=1)
     trip_type: str = Field(min_length=1, max_length=64)
     passengers: int = Field(ge=1, le=100)
     pickup: str = Field(min_length=1, max_length=512)
@@ -26,25 +23,15 @@ class HireRequestCreate(BaseModel):
     estimated_fare: Decimal | None = None
     notes: str = ""
 
-    @model_validator(mode="after")
-    def require_vehicle_ref(self) -> "HireRequestCreate":
-        if self.vehicle_type_id is None and (
-            not self.vehicle.strip() or not self.vehicle_variant.strip()
-        ):
-            raise ValueError(
-                "Provide vehicle_type_id or both vehicle and vehicle_variant"
-            )
-        return self
-
 
 class HireRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    user_id: int
-    vehicle_type_id: int | None = None
-    vehicle: str
-    vehicle_variant: str
+    user_id: int | None = None
+    vehicle_type_id: int
+    vehicle_make: str = ""
+    vehicle_kind: str = ""
     trip_type: str
     passengers: int
     pickup: str
@@ -62,6 +49,5 @@ class HireRequestOut(BaseModel):
     estimated_fare: Decimal | None
     notes: str
     status: str
-    staff_notes: str = ""
     created_at: datetime
     updated_at: datetime

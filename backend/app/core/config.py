@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     jwt_expire_days: int = 7
 
     google_maps_api_key: str = ""
+    # Web OAuth client ID (GIS / Google Sign-In). Same value as NEXT_PUBLIC_GOOGLE_CLIENT_ID.
+    google_client_id: str = ""
     # Used when Google says tolls exist but price is unknown, or API omits tolls
     hire_toll_fallback_inr: float = 150.0
     hire_toll_fallback_per_km_inr: float = 2.5
@@ -37,9 +39,21 @@ class Settings(BaseSettings):
     whatsapp_template_ticket: str = ""
     whatsapp_template_hire: str = ""
     whatsapp_template_forex: str = ""
-    whatsapp_template_cargo: str = ""
     whatsapp_template_tour: str = ""
+    # Group bus has no approved template of its own. Empty falls back to
+    # WHATSAPP_TEMPLATE_HIRE and that template's nine body variables.
+    whatsapp_template_group: str = ""
     whatsapp_template_lang: str = "en"
+
+    # Vehicle due-date emails (Resend). Empty API key skips sending.
+    resend_api_key: str = ""
+    email_from: str = ""
+    email_alert_to: str = ""
+    alert_cron_secret: str = ""
+
+    @property
+    def email_alert_recipients(self) -> list[str]:
+        return [item.strip() for item in self.email_alert_to.split(",") if item.strip()]
 
     @property
     def cors_origin_list(self) -> list[str]:

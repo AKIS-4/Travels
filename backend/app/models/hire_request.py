@@ -12,18 +12,16 @@ class HireRequest(Base):
     __tablename__ = "hire_requests"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    vehicle_type_id: Mapped[Optional[int]] = mapped_column(
+    vehicle_type_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("vehicle_types.id", ondelete="SET NULL"),
-        nullable=True,
+        ForeignKey("vehicle_types.id", ondelete="RESTRICT"),
+        nullable=False,
         index=True,
     )
 
-    vehicle: Mapped[str] = mapped_column(String(64), nullable=False)
-    vehicle_variant: Mapped[str] = mapped_column(String(128), nullable=False)
     trip_type: Mapped[str] = mapped_column(String(64), nullable=False)
     passengers: Mapped[int] = mapped_column(Integer, nullable=False)
     pickup: Mapped[str] = mapped_column(String(512), nullable=False)
@@ -43,7 +41,13 @@ class HireRequest(Base):
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="website")
     staff_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    office_booking_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("office_bookings.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

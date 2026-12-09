@@ -4,12 +4,10 @@ from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
 from app.db.session import get_db
+from app.models.office_masters import Employee
 from app.models.user import User
 
 bearer_scheme = HTTPBearer(auto_error=False)
-
-STAFF_ROLES = frozenset({"staff", "owner"})
-OWNER_ROLES = frozenset({"owner"})
 
 
 def get_current_user(
@@ -41,17 +39,37 @@ def get_current_user(
     return user
 
 
-def get_staff_user(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role not in STAFF_ROLES:
+def employee_grant(db: Session, user: User) -> Employee | None:
+    return (
+        db.query(Employee)
+        .filter(
+            Employee.user_id == user.id,
+            Employee.role == "STAFF",
+            Employee.backoffice_level.in_(("master", "owner")),
+        )
+        .first()
+    )
+
+
+def get_staff_user(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    grant = employee_grant(db, current_user)
+    if grant is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Staff access required",
+            detail="Backoffice access required",
         )
     return current_user
 
 
-def get_owner_user(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role not in OWNER_ROLES:
+def get_owner_user(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    grant = employee_grant(db, current_user)
+    if grant is None or grant.backoffice_level != "owner":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Owner access required",

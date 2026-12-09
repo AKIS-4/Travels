@@ -21,7 +21,13 @@ from app.schemas.office_finance import (
     MisReportOut,
     OpenInvoiceOut,
 )
-from app.schemas.office_masters import as_decimal, as_float, date_to_str, parse_optional_date
+from app.schemas.office_masters import (
+    as_decimal,
+    as_float,
+    date_to_str,
+    parse_optional_date,
+    time_to_str,
+)
 
 router = APIRouter(prefix="/office", tags=["office-finance"])
 
@@ -556,9 +562,9 @@ def mis_report(
             rows.append(
                 {
                     "bookingNo": booking.booking_no,
-                    "dateTime": booking.date_time,
+                    "dutyDate": date_to_str(booking.duty_date),
+                    "reportingTime": time_to_str(booking.reporting_time),
                     "client": booking.client,
-                    "guest": booking.guest,
                     "vehicleNo": booking.veh_no,
                     "driver": booking.driver,
                     "status": booking.status,

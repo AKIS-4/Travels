@@ -29,6 +29,5 @@ class ForexRequestOut(BaseModel):
     email: EmailStr
     notes: str
     status: str
-    staff_notes: str
     created_at: datetime
     updated_at: datetime

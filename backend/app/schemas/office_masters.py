@@ -4,7 +4,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 def _camel_cfg() -> ConfigDict:
@@ -32,43 +32,25 @@ class VehicleTypeIn(BaseModel):
     kind: str = "Car"
     ac: bool = True
     fuel: str = "Diesel"
-    mileage: float = 0
     seatingCapacity: int = Field(default=0, ge=0)
-    slug: Optional[str] = None
-    listOnHire: bool = False
 
 
 class VehicleTypeOut(VehicleTypeIn):
     id: int
 
 
-class HireExtra(BaseModel):
-    label: str
-    value: str
-
-
 class HireFleetVehicleOut(BaseModel):
-    """Public /hire card shape (matches frontend HireFleetVehicle)."""
+    """Public /hire card from vehicle_types."""
 
     model_config = ConfigDict(populate_by_name=True)
     id: int
-    slug: str
     name: str
-    category: str
-    variant: str
-    tagline: str
+    kind: str
     seats: int
-    luggage: str
     ac: bool
-    transmission: str
+    fuel: str
     startingFrom: int
     perKmRate: int
-    image: str
-    imageAlt: str
-    highlights: list[str]
-    included: list[str]
-    extras: list[HireExtra]
-    bestFor: list[str]
 
 
 class LedgerContactIn(BaseModel):
@@ -85,7 +67,6 @@ class LedgerIn(BaseModel):
     address: str = ""
     telephones: str = ""
     email: str = ""
-    website: str = ""
     contacts: list[LedgerContactIn] = Field(default_factory=list)
     type: str = Field(min_length=1, max_length=64)
     billingLocation: str = Field(default="", alias="billing_location")
@@ -107,8 +88,8 @@ class EmployeeIn(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     role: str = Field(min_length=1, max_length=32)
     mobile: str = ""
+    email: str = ""
     address: str = ""
-    education: str = ""
     employer: str = ""
     licenseNumber: str = Field(default="", alias="license_number")
     licenseExpDate: str = Field(default="", alias="license_exp_date")
@@ -124,25 +105,37 @@ class EmployeeOut(EmployeeIn):
 class RegisteredVehicleIn(BaseModel):
     model_config = _camel_cfg()
     regNumber: str = Field(min_length=1, max_length=64, alias="reg_number")
-    owner: str = "Own"
+    owner: str = ""
     vehicleTypeId: Optional[int] = Field(default=None, alias="vehicle_type_id")
-    vehicleType: str = Field(default="", alias="vehicle_type")
     billingLocation: str = Field(default="", alias="billing_location")
-    engineNumber: str = Field(default="", alias="engine_number")
-    chassisNumber: str = Field(default="", alias="chassis_number")
+    engineNumber: str = Field(default="", max_length=5, alias="engine_number")
+    chassisNumber: str = Field(default="", max_length=5, alias="chassis_number")
     permitNumber: str = Field(default="", alias="permit_number")
-    rcOwner: str = Field(default="", alias="rc_owner")
-    purchaseDate: str = Field(default="", alias="purchase_date")
+    registrationDate: str = Field(default="", alias="registration_date")
     pucDueDate: str = Field(default="", alias="puc_due_date")
     insuranceDueDate: str = Field(default="", alias="insurance_due_date")
     passingDueDate: str = Field(default="", alias="passing_due_date")
     taxDueDate: str = Field(default="", alias="tax_due_date")
     permitDueDate: str = Field(default="", alias="permit_due_date")
-    servicingKms: str = Field(default="", alias="servicing_kms")
+
+    @model_validator(mode="after")
+    def last_five_digits(self) -> "RegisteredVehicleIn":
+        for label, value in (
+            ("engineNumber", self.engineNumber),
+            ("chassisNumber", self.chassisNumber),
+        ):
+            cleaned = (value or "").strip()
+            if cleaned and (not cleaned.isdigit() or len(cleaned) > 5):
+                raise ValueError(f"{label} must be the last 5 digits only")
+        self.engineNumber = (self.engineNumber or "").strip()
+        self.chassisNumber = (self.chassisNumber or "").strip()
+        return self
 
 
 class RegisteredVehicleOut(RegisteredVehicleIn):
     id: int
+    vehicleType: str = ""
+    vehicleKind: str = ""
 
 
 class RatePackageLineIn(BaseModel):
@@ -166,7 +159,6 @@ class RatePackageIn(BaseModel):
     ledgerId: Optional[int] = Field(default=None, alias="ledger_id")
     clientVendor: str = Field(min_length=1, max_length=255, alias="client_vendor")
     vehicleTypeId: Optional[int] = Field(default=None, alias="vehicle_type_id")
-    vehicleType: str = Field(default="", alias="vehicle_type")
     billingLocation: str = Field(default="", alias="billing_location")
     contractStartDate: str = Field(default="", alias="contract_start_date")
     contractEndDate: str = Field(default="", alias="contract_end_date")
@@ -195,7 +187,7 @@ class CompanyProfileIn(BaseModel):
     website: str = ""
     gstin: str = ""
     pan: str = ""
-    gstRate: float = Field(default=5, alias="gst_rate")
+    gstRate: float = Field(default=0, alias="gst_rate")
     bankName: str = Field(default="", alias="bank_name")
     branch: str = ""
     accountNumber: str = Field(default="", alias="account_number")

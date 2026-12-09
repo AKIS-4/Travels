@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_staff_user
+from app.api.deps import get_owner_user, get_staff_user
 from app.db.session import get_db
 from app.models.office_masters import (
     CompanyProfile,
@@ -17,6 +17,7 @@ from app.models.office_masters import (
     VehicleType,
 )
 from app.models.user import User
+from app.services.fleet_availability import busy_registered_vehicle_ids
 from app.schemas.office_masters import (
     CompanyProfileIn,
     CompanyProfileOut,
@@ -262,7 +263,6 @@ def _ledger_out(row: Ledger) -> LedgerOut:
             "address": row.address,
             "telephones": row.telephones,
             "email": row.email,
-            "website": row.website,
             "contacts": _contact_slots(row),
             "type": row.type,
             "billingLocation": row.billing_location,
@@ -301,7 +301,6 @@ def _apply_ledger(row: Ledger, payload: LedgerIn, db: Session) -> None:
     row.address = payload.address
     row.telephones = payload.telephones
     row.email = payload.email
-    row.website = payload.website
     row.type = payload.type
     row.billing_location = (payload.billingLocation or "").strip()
     row.gstin = payload.gstin
@@ -389,8 +388,8 @@ def _employee_out(row: Employee) -> EmployeeOut:
             "name": row.name,
             "role": row.role,
             "mobile": row.mobile,
+            "email": row.email,
             "address": row.address,
-            "education": row.education,
             "employer": row.employer,
             "licenseNumber": row.license_number,
             "licenseExpDate": date_to_str(row.license_exp_date),
@@ -401,12 +400,41 @@ def _employee_out(row: Employee) -> EmployeeOut:
     )
 
 
-def _apply_employee(row: Employee, payload: EmployeeIn) -> None:
+def _owner_employee_count(db: Session) -> int:
+    return (
+        db.query(Employee)
+        .filter(Employee.role == "STAFF", Employee.backoffice_level == "owner")
+        .count()
+    )
+
+
+def _apply_employee(db: Session, row: Employee, payload: EmployeeIn) -> None:
+    role = payload.role.strip().upper()
+    if role not in ("DRIVER", "STAFF"):
+        raise HTTPException(status_code=422, detail="Type must be DRIVER or STAFF")
+    email = (payload.email or "").strip().lower()
+    if email:
+        taken_q = db.query(Employee).filter(Employee.email == email)
+        if row.id is not None:
+            taken_q = taken_q.filter(Employee.id != row.id)
+        taken = taken_q.first()
+        if taken is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Another employee already uses this email",
+            )
+    if role != "STAFF" and row.backoffice_level:
+        if row.backoffice_level == "owner" and _owner_employee_count(db) <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot change the last owner to driver",
+            )
+        row.backoffice_level = None
     row.name = payload.name.strip()
-    row.role = payload.role.strip()
+    row.role = role
     row.mobile = payload.mobile
+    row.email = email
     row.address = payload.address
-    row.education = payload.education
     row.employer = payload.employer
     row.license_number = payload.licenseNumber
     row.license_exp_date = parse_optional_date(payload.licenseExpDate)
@@ -427,10 +455,10 @@ def list_employees(
 def create_employee(
     payload: EmployeeIn,
     db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
+    _: User = Depends(get_owner_user),
 ) -> EmployeeOut:
     row = Employee()
-    _apply_employee(row, payload)
+    _apply_employee(db, row, payload)
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -449,31 +477,26 @@ def get_employee(
     return _employee_out(row)
 
 
-@router.put("/employees/{item_id}", response_model=EmployeeOut)
-def update_employee(
-    item_id: int,
-    payload: EmployeeIn,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
-) -> EmployeeOut:
-    row = db.query(Employee).filter(Employee.id == item_id).first()
-    if not row:
-        raise HTTPException(status_code=404, detail="Employee not found")
-    _apply_employee(row, payload)
-    db.commit()
-    db.refresh(row)
-    return _employee_out(row)
-
-
 @router.delete("/employees/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_employee(
     item_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
+    _: User = Depends(get_owner_user),
 ) -> Response:
     row = db.query(Employee).filter(Employee.id == item_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Employee not found")
+    if row.backoffice_level == "owner":
+        owners = (
+            db.query(Employee)
+            .filter(Employee.backoffice_level == "owner")
+            .count()
+        )
+        if owners <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot delete the last owner employee",
+            )
     db.delete(row)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -489,49 +512,61 @@ def _vehicle_out(row: RegisteredVehicle) -> RegisteredVehicleOut:
             "regNumber": row.reg_number,
             "owner": row.owner,
             "vehicleTypeId": row.vehicle_type_id,
-            "vehicleType": row.vehicle_type,
+            "vehicleType": row.vehicle_type_ref.make if row.vehicle_type_ref else "",
+            "vehicleKind": row.vehicle_type_ref.kind if row.vehicle_type_ref else "",
             "billingLocation": row.billing_location,
             "engineNumber": row.engine_number,
             "chassisNumber": row.chassis_number,
             "permitNumber": row.permit_number,
-            "rcOwner": row.rc_owner,
-            "purchaseDate": date_to_str(row.purchase_date),
+            "registrationDate": date_to_str(row.registration_date),
             "pucDueDate": date_to_str(row.puc_due_date),
             "insuranceDueDate": date_to_str(row.insurance_due_date),
             "passingDueDate": date_to_str(row.passing_due_date),
             "taxDueDate": date_to_str(row.tax_due_date),
             "permitDueDate": date_to_str(row.permit_due_date),
-            "servicingKms": row.servicing_kms,
         }
     )
 
 
 def _apply_vehicle(row: RegisteredVehicle, payload: RegisteredVehicleIn, db: Session) -> None:
     row.reg_number = payload.regNumber.strip().upper()
-    row.owner = payload.owner
-    row.vehicle_type_id, row.vehicle_type = _resolve_vehicle_type(
-        db, payload.vehicleType, payload.vehicleTypeId
+    row.owner = (payload.owner or "").strip()
+    row.vehicle_type_id, _make = _resolve_vehicle_type(
+        db, "", payload.vehicleTypeId
     )
     row.billing_location = (payload.billingLocation or "").strip()
-    row.engine_number = payload.engineNumber
-    row.chassis_number = payload.chassisNumber
+    row.engine_number = (payload.engineNumber or "").strip()
+    row.chassis_number = (payload.chassisNumber or "").strip()
     row.permit_number = payload.permitNumber
-    row.rc_owner = payload.rcOwner
-    row.purchase_date = parse_optional_date(payload.purchaseDate)
+    row.registration_date = parse_optional_date(payload.registrationDate)
     row.puc_due_date = parse_optional_date(payload.pucDueDate)
     row.insurance_due_date = parse_optional_date(payload.insuranceDueDate)
     row.passing_due_date = parse_optional_date(payload.passingDueDate)
     row.tax_due_date = parse_optional_date(payload.taxDueDate)
     row.permit_due_date = parse_optional_date(payload.permitDueDate)
-    row.servicing_kms = payload.servicingKms
 
 
 @router.get("/registered-vehicles", response_model=list[RegisteredVehicleOut])
 def list_registered_vehicles(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
+    available_from: str | None = Query(default=None, alias="availableFrom"),
+    available_to: str | None = Query(default=None, alias="availableTo"),
+    exclude_booking_id: int | None = Query(default=None, alias="excludeBookingId"),
 ) -> list[RegisteredVehicleOut]:
-    rows = db.query(RegisteredVehicle).order_by(RegisteredVehicle.reg_number.asc()).all()
+    rows = (
+        db.query(RegisteredVehicle)
+        .options(joinedload(RegisteredVehicle.vehicle_type_ref))
+        .order_by(RegisteredVehicle.reg_number.asc())
+        .all()
+    )
+    start = parse_optional_date(available_from)
+    if start is not None:
+        end = parse_optional_date(available_to) or start
+        busy = busy_registered_vehicle_ids(
+            db, start, end, exclude_booking_id=exclude_booking_id
+        )
+        rows = [row for row in rows if row.id not in busy]
     return [_vehicle_out(r) for r in rows]
 
 
@@ -559,7 +594,12 @@ def get_registered_vehicle(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
 ) -> RegisteredVehicleOut:
-    row = db.query(RegisteredVehicle).filter(RegisteredVehicle.id == item_id).first()
+    row = (
+        db.query(RegisteredVehicle)
+        .options(joinedload(RegisteredVehicle.vehicle_type_ref))
+        .filter(RegisteredVehicle.id == item_id)
+        .first()
+    )
     if not row:
         raise HTTPException(status_code=404, detail="Vehicle not found")
     return _vehicle_out(row)
@@ -572,7 +612,12 @@ def update_registered_vehicle(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
 ) -> RegisteredVehicleOut:
-    row = db.query(RegisteredVehicle).filter(RegisteredVehicle.id == item_id).first()
+    row = (
+        db.query(RegisteredVehicle)
+        .options(joinedload(RegisteredVehicle.vehicle_type_ref))
+        .filter(RegisteredVehicle.id == item_id)
+        .first()
+    )
     if not row:
         raise HTTPException(status_code=404, detail="Vehicle not found")
     _apply_vehicle(row, payload, db)
@@ -620,7 +665,7 @@ def _rate_package_out(row: RatePackage) -> RatePackageOut:
             "ledgerId": row.ledger_id,
             "clientVendor": row.client_vendor,
             "vehicleTypeId": row.vehicle_type_id,
-            "vehicleType": row.vehicle_type,
+            "vehicleType": row.vehicle_type_ref.make if row.vehicle_type_ref else "",
             "billingLocation": row.billing_location,
             "contractStartDate": date_to_str(row.contract_start_date),
             "contractEndDate": date_to_str(row.contract_end_date),
@@ -645,8 +690,8 @@ def _apply_rate_package(row: RatePackage, payload: RatePackageIn, db: Session) -
         row.billing_location = ledger.billing_location
     else:
         row.billing_location = ""
-    row.vehicle_type_id, row.vehicle_type = _resolve_vehicle_type(
-        db, payload.vehicleType, payload.vehicleTypeId
+    row.vehicle_type_id, _make = _resolve_vehicle_type(
+        db, "", payload.vehicleTypeId
     )
     row.contract_start_date = parse_optional_date(payload.contractStartDate)
     row.contract_end_date = parse_optional_date(payload.contractEndDate)
@@ -672,7 +717,12 @@ def list_rate_packages(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
 ) -> list[RatePackageOut]:
-    rows = db.query(RatePackage).order_by(RatePackage.client_vendor.asc()).all()
+    rows = (
+        db.query(RatePackage)
+        .options(joinedload(RatePackage.vehicle_type_ref))
+        .order_by(RatePackage.client_vendor.asc())
+        .all()
+    )
     return [_rate_package_out(r) for r in rows]
 
 
@@ -696,7 +746,12 @@ def get_rate_package(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
 ) -> RatePackageOut:
-    row = db.query(RatePackage).filter(RatePackage.id == item_id).first()
+    row = (
+        db.query(RatePackage)
+        .options(joinedload(RatePackage.vehicle_type_ref))
+        .filter(RatePackage.id == item_id)
+        .first()
+    )
     if not row:
         raise HTTPException(status_code=404, detail="Rate package not found")
     return _rate_package_out(row)
@@ -709,7 +764,12 @@ def update_rate_package(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
 ) -> RatePackageOut:
-    row = db.query(RatePackage).filter(RatePackage.id == item_id).first()
+    row = (
+        db.query(RatePackage)
+        .options(joinedload(RatePackage.vehicle_type_ref))
+        .filter(RatePackage.id == item_id)
+        .first()
+    )
     if not row:
         raise HTTPException(status_code=404, detail="Rate package not found")
     _apply_rate_package(row, payload, db)
@@ -778,7 +838,7 @@ def get_company_profile(
 def update_company_profile(
     payload: CompanyProfileIn,
     db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
+    _: User = Depends(get_owner_user),
 ) -> CompanyProfileOut:
     row = _ensure_company(db)
     row.company_name = payload.companyName

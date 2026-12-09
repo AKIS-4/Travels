@@ -52,10 +52,7 @@ class VehicleType(Base):
     kind: Mapped[str] = mapped_column(String(32), nullable=False, default="Car")
     ac: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     fuel: Mapped[str] = mapped_column(String(32), nullable=False, default="Diesel")
-    mileage: Mapped[Decimal] = mapped_column(Numeric(8, 2), nullable=False, default=0)
     seating_capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    slug: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, unique=True)
-    list_on_hire: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -75,7 +72,6 @@ class Ledger(Base):
     address: Mapped[str] = mapped_column(Text, nullable=False, default="")
     telephones: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
-    website: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     billing_location: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     gstin: Mapped[str] = mapped_column(String(64), nullable=False, default="")
@@ -126,19 +122,33 @@ class LedgerContact(Base):
 
 class Employee(Base):
     __tablename__ = "employees"
+    __table_args__ = (
+        CheckConstraint(
+            "backoffice_level IS NULL OR backoffice_level IN ('master', 'owner')",
+            name="ck_employees_backoffice_level",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     role: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     mobile: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     address: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    education: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     employer: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     license_number: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     license_exp_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     batch_no: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     aadhar_no: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     date_of_birth: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # master | owner | null. Null cannot open the backoffice.
+    backoffice_level: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    user_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        unique=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -155,26 +165,23 @@ class RegisteredVehicle(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     reg_number: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
-    owner: Mapped[str] = mapped_column(String(255), nullable=False, default="Own")
+    owner: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     vehicle_type_id: Mapped[Optional[int]] = mapped_column(
         Integer,
         ForeignKey("vehicle_types.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
-    vehicle_type: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     billing_location: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     engine_number: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     chassis_number: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     permit_number: Mapped[str] = mapped_column(String(128), nullable=False, default="")
-    rc_owner: Mapped[str] = mapped_column(String(255), nullable=False, default="")
-    purchase_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    registration_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     puc_due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     insurance_due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     passing_due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     tax_due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     permit_due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    servicing_kms: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -202,7 +209,6 @@ class RatePackage(Base):
         nullable=True,
         index=True,
     )
-    vehicle_type: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     billing_location: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     contract_start_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     contract_end_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
@@ -282,3 +288,5 @@ class CompanyProfile(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+

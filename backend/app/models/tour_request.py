@@ -15,7 +15,7 @@ class TourRequest(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    tour_title: Mapped[str] = mapped_column(String(255), nullable=False)
+    destination: Mapped[str] = mapped_column(String(255), nullable=False)
 
     departure_city: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     preferred_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)

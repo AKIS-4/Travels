@@ -27,11 +27,10 @@ class OfficeBooking(Base):
     __tablename__ = "office_bookings"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    ds_no: Mapped[str] = mapped_column(String(64), nullable=False, default="", index=True)
-    booking_no: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    date_time: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    booking_no: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, index=True
+    )
     client: Mapped[str] = mapped_column(String(255), nullable=False, default="", index=True)
-    guest: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     guest_phone: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     reporting: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     trip: Mapped[str] = mapped_column(String(255), nullable=False, default="")
@@ -59,12 +58,10 @@ class OfficeBooking(Base):
     driver_phone: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     driver_advance: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(128), nullable=False, default="", index=True)
-    location: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     chart: Mapped[str] = mapped_column(String(32), nullable=False, default="duty", index=True)
     duty_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     closing_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     reporting_time: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
-    start_time: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
     booker: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     reference: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     drop_address: Mapped[str] = mapped_column(String(512), nullable=False, default="")
@@ -73,7 +70,6 @@ class OfficeBooking(Base):
     max_km: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     max_hr: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
-    debit_credit_to: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     payment_mode: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     garage_start_kms: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     start_kms: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
@@ -86,6 +82,7 @@ class OfficeBooking(Base):
     close_duty_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     toll: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     parking: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
+    diesel_expense: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     ledger_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("ledgers.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -108,6 +105,7 @@ class OfficeBooking(Base):
         nullable=False,
     )
 
+    vehicle_type_ref = relationship("VehicleType", foreign_keys=[vehicle_type_id])
     payments = relationship(
         "BookingPayment",
         back_populates="booking",

@@ -2,30 +2,17 @@
 
 from __future__ import annotations
 
-import re
-
 from app.models.office_masters import VehicleType
 from app.schemas.office_masters import HireFleetVehicleOut, VehicleTypeIn, VehicleTypeOut
 
 
-def slugify(value: str) -> str:
-    text = value.strip().lower()
-    text = re.sub(r"[^a-z0-9]+", "-", text)
-    return text.strip("-")[:128]
-
-
 def apply_vehicle_type_input(row: VehicleType, payload: VehicleTypeIn) -> None:
     row.make = payload.make.strip()
-    kind = (payload.kind or "Car").strip()
-    row.kind = kind if kind in {"Car", "SUV", "Van", "Bus", "Tempo"} else "Car"
+    row.kind = normalize_kind(payload.kind)
     row.ac = bool(payload.ac)
     fuel = (payload.fuel or "Diesel").strip()
     row.fuel = fuel if fuel in {"Petrol", "Diesel", "CNG", "Electric"} else "Diesel"
-    row.mileage = payload.mileage or 0
     row.seating_capacity = int(payload.seatingCapacity or 0)
-    slug = (payload.slug or "").strip() or slugify(row.make)
-    row.slug = slug or None
-    row.list_on_hire = bool(payload.listOnHire)
 
 
 def vehicle_type_out(row: VehicleType) -> VehicleTypeOut:
@@ -36,33 +23,55 @@ def vehicle_type_out(row: VehicleType) -> VehicleTypeOut:
             "kind": row.kind or "Car",
             "ac": bool(row.ac),
             "fuel": row.fuel or "Diesel",
-            "mileage": float(row.mileage or 0),
             "seatingCapacity": int(row.seating_capacity or 0),
-            "slug": row.slug,
-            "listOnHire": bool(row.list_on_hire),
         }
     )
 
 
+CAB_KINDS = ("Car", "SUV", "Van")
+COACH_KINDS = ("Bus", "Mini bus")
+HIRE_KINDS = (*CAB_KINDS, *COACH_KINDS)
+
+_KIND_ALIASES = {
+    "car": "Car",
+    "suv": "SUV",
+    "van": "Van",
+    "bus": "Bus",
+    "mini bus": "Mini bus",
+    "minibus": "Mini bus",
+    "mini-bus": "Mini bus",
+}
+
+
+def normalize_kind(raw: str | None) -> str:
+    key = " ".join((raw or "").strip().lower().replace("-", " ").split())
+    return _KIND_ALIASES.get(key, "Car")
+
+
+def is_coach_kind(kind: str | None) -> bool:
+    return (kind or "").strip() in COACH_KINDS
+
+
+# Indicative public /hire quotes. Client rate cards (rate_packages) stay internal.
+_PUBLIC_HIRE_RATES = {
+    "Car": (1499, 14),
+    "SUV": (2199, 18),
+    "Van": (2499, 20),
+    "Mini bus": (3499, 28),
+    "Bus": (4999, 38),
+}
+
+
 def hire_fleet_out(row: VehicleType) -> HireFleetVehicleOut:
     kind = row.kind or "Car"
+    starting_from, per_km = _PUBLIC_HIRE_RATES.get(kind, _PUBLIC_HIRE_RATES["Car"])
     return HireFleetVehicleOut(
         id=row.id,
-        slug=row.slug or slugify(row.make),
         name=row.make,
-        category="Bus" if kind == "Bus" else "Car",
-        variant=row.make,
-        tagline="",
+        kind=kind,
         seats=int(row.seating_capacity or 0),
-        luggage="—",
         ac=bool(row.ac),
-        transmission="—",
-        startingFrom=0,
-        perKmRate=0,
-        image="",
-        imageAlt=row.make,
-        highlights=[],
-        included=[],
-        extras=[],
-        bestFor=[],
+        fuel=row.fuel or "Diesel",
+        startingFrom=starting_from,
+        perKmRate=per_km,
     )

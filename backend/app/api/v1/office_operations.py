@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_staff_user
 from app.db.session import get_db
@@ -9,16 +9,40 @@ from decimal import Decimal
 
 from sqlalchemy import func
 
+from app.models.hire_request import HireRequest
 from app.models.office_operations import (
     BillingLogSheet,
-    BookingPayment,
     InvoiceAllocation,
     OfficeBooking,
     PrintInvoice,
     PrintInvoiceBooking,
 )
-from app.models.office_masters import Ledger, PackageType, VehicleType
+from app.services.fleet_availability import busy_registered_vehicle_ids
+from app.models.office_masters import (
+    Employee,
+    Ledger,
+    PackageType,
+    RegisteredVehicle,
+    VehicleType,
+)
+from app.services.mail import notify_customer_booking
+from app.services.vehicle_type_listing import is_coach_kind
 from app.models.user import User
+
+
+def _mail_on_call(row: OfficeBooking, *, status: str) -> None:
+    notify_customer_booking(
+        to=row.guest_email or "",
+        customer_name=row.client or "",
+        kind="On Call",
+        status=status,
+        reference=row.booking_no or "",
+        summary=(
+            f"{row.reporting} → {row.drop_address}".strip(" →")
+            or row.trip
+            or ""
+        ),
+    )
 from app.schemas.office_masters import (
     as_decimal,
     as_float,
@@ -34,8 +58,6 @@ from app.schemas.office_operations import (
     MultiDutyInvoiceLineOut,
     MultiDutyInvoiceOut,
     MultiDutyRowOut,
-    BookingPaymentIn,
-    BookingPaymentOut,
     OfficeBookingIn,
     OfficeBookingOut,
     PrintInvoiceIn,
@@ -45,28 +67,19 @@ from app.schemas.office_operations import (
 router = APIRouter(prefix="/office", tags=["office-operations"])
 
 
-def _compose_date_time(duty_date: str, reporting_time: str, fallback: str) -> str:
-    """Build chart dateTime as d/m/yyyy-HH:mm when duty_date is yyyy-mm-dd."""
-    duty_date = (duty_date or "").strip()
-    reporting_time = (reporting_time or "").strip()
-    if duty_date and "-" in duty_date and len(duty_date) >= 10:
-        y, m, d = duty_date[:10].split("-")
-        stamp = f"{int(d)}/{int(m)}/{y}"
-        if reporting_time:
-            return f"{stamp}-{reporting_time[:5]}"
-        return stamp
-    return (fallback or "").strip()
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
 
 
 def _booking_out(row: OfficeBooking) -> OfficeBookingOut:
+    vehicle_type = row.vehicle_type_ref
     return OfficeBookingOut.model_validate(
         {
             "id": row.id,
-            "dsNo": row.ds_no,
             "bookingNo": row.booking_no,
-            "dateTime": row.date_time,
+            "vehicleKind": vehicle_type.kind if vehicle_type is not None else "",
             "client": row.client,
-            "guest": row.guest,
             "guestPhone": row.guest_phone,
             "reporting": row.reporting,
             "trip": row.trip,
@@ -84,12 +97,10 @@ def _booking_out(row: OfficeBooking) -> OfficeBookingOut:
             "driverPhone": row.driver_phone,
             "driverAdvance": as_float(row.driver_advance),
             "status": row.status,
-            "location": row.location,
             "chart": row.chart,
             "dutyDate": date_to_str(row.duty_date),
             "closingDate": date_to_str(row.closing_date),
             "reportingTime": time_to_str(row.reporting_time),
-            "startTime": time_to_str(row.start_time),
             "booker": row.booker,
             "reference": row.reference,
             "dropAddress": row.drop_address,
@@ -98,7 +109,6 @@ def _booking_out(row: OfficeBooking) -> OfficeBookingOut:
             "maxKm": as_float(row.max_km),
             "maxHr": as_float(row.max_hr),
             "amount": as_float(row.amount),
-            "debitCreditTo": row.debit_credit_to,
             "paymentMode": row.payment_mode,
             "garageStartKms": as_float(row.garage_start_kms),
             "startKms": as_float(row.start_kms),
@@ -111,6 +121,7 @@ def _booking_out(row: OfficeBooking) -> OfficeBookingOut:
             "closeDutyDate": date_to_str(row.close_duty_date),
             "toll": as_float(row.toll),
             "parking": as_float(row.parking),
+            "dieselExpense": as_float(row.diesel_expense),
             "ledgerId": row.ledger_id,
             "registeredVehicleId": row.registered_vehicle_id,
             "employeeId": row.employee_id,
@@ -118,31 +129,59 @@ def _booking_out(row: OfficeBooking) -> OfficeBookingOut:
     )
 
 
+def _next_serial(db: Session, attr: str, prefix: str) -> str:
+    best = 0
+    for (value,) in db.query(getattr(OfficeBooking, attr)).all():
+        text = (value or "").strip().upper()
+        if not text.startswith(prefix):
+            continue
+        tail = text[len(prefix) :].lstrip("-")
+        if tail.isdigit():
+            best = max(best, int(tail))
+    return f"{prefix}-{best + 1:04d}"
+
+
 def _apply_booking(row: OfficeBooking, payload: OfficeBookingIn, db: Session) -> None:
-    row.ds_no = payload.dsNo
-    row.booking_no = payload.bookingNo.strip()
-    row.duty_date = parse_optional_date(payload.dutyDate)
-    row.closing_date = parse_optional_date(payload.closingDate)
-    row.reporting_time = parse_optional_time(payload.reportingTime)
-    row.start_time = parse_optional_time(payload.startTime)
-    row.date_time = _compose_date_time(
-        payload.dutyDate, payload.reportingTime, payload.dateTime
+    chart = payload.chart if payload.chart in ("duty", "return") else "duty"
+    duty_date = parse_optional_date(payload.dutyDate)
+    closing_date = parse_optional_date(payload.closingDate)
+    reporting_time = parse_optional_time(payload.reportingTime)
+    client = (payload.client or "").strip()
+    if not client and payload.ledgerId is not None:
+        ledger = db.query(Ledger).filter(Ledger.id == payload.ledgerId).first()
+        client = (ledger.ledger_name if ledger else "") or ""
+    _require(duty_date is not None, "Date is required")
+    _require(reporting_time is not None, "Time is required")
+    if chart == "return":
+        _require(
+            closing_date is not None,
+            "Return date is required for a return journey",
+        )
+    _require(bool(client), "Name or ledger is required")
+    _require(bool((payload.reporting or "").strip()), "Pickup is required")
+    _require(payload.vehicleTypeId is not None, "Vehicle type is required")
+    _require(
+        payload.registeredVehicleId is not None,
+        "Select a vehicle",
     )
-    row.client = payload.client
-    row.guest = payload.guest
+    _require(payload.employeeId is not None, "Select a driver")
+    _require(float(payload.amount or 0) > 0, "Bill amount is required")
+
+    if not (row.booking_no or "").strip():
+        row.booking_no = _next_serial(db, "booking_no", "BK")
+    row.duty_date = duty_date
+    row.closing_date = closing_date
+    row.reporting_time = reporting_time
+    row.client = client
     row.guest_phone = payload.guestPhone
     row.reporting = payload.reporting
     row.trip = payload.trip
+    vehicle_type = (
+        db.query(VehicleType).filter(VehicleType.id == payload.vehicleTypeId).first()
+    )
+    _require(vehicle_type is not None, "Vehicle type not found")
     row.vehicle_type_id = payload.vehicleTypeId
-    if payload.vehicleTypeId:
-        vehicle_type = (
-            db.query(VehicleType).filter(VehicleType.id == payload.vehicleTypeId).first()
-        )
-        row.vehicle_package = vehicle_type.make if vehicle_type else payload.vehiclePackage
-        if vehicle_type is None:
-            row.vehicle_type_id = None
-    else:
-        row.vehicle_package = payload.vehiclePackage
+    row.vehicle_package = vehicle_type.make if vehicle_type else payload.vehiclePackage
     row.package_type_id = payload.packageTypeId
     if payload.packageTypeId:
         package_type = (
@@ -160,13 +199,8 @@ def _apply_booking(row: OfficeBooking, payload: OfficeBookingIn, db: Session) ->
     row.fix_rate = as_decimal(payload.fixRate)
     row.km_rate = as_decimal(payload.kmRate)
     row.hr_rate = as_decimal(payload.hrRate)
-    row.veh_no = payload.vehNo
-    row.veh_owner = payload.vehOwner
-    row.driver = payload.driver
-    row.driver_phone = payload.driverPhone
-    row.status = payload.status
-    row.location = payload.location
-    row.chart = payload.chart if payload.chart in ("duty", "return") else "duty"
+    row.status = (payload.status or "").strip() or "Booked"
+    row.chart = chart
     row.booker = payload.booker
     row.reference = payload.reference
     row.drop_address = payload.dropAddress
@@ -175,7 +209,8 @@ def _apply_booking(row: OfficeBooking, payload: OfficeBookingIn, db: Session) ->
     row.max_km = as_decimal(payload.maxKm)
     row.max_hr = as_decimal(payload.maxHr)
     row.amount = as_decimal(payload.amount)
-    row.debit_credit_to = payload.debitCreditTo
+    row.advance = as_decimal(payload.advance)
+    row.driver_advance = as_decimal(payload.driverAdvance)
     row.payment_mode = payload.paymentMode
     row.garage_start_kms = as_decimal(payload.garageStartKms)
     row.start_kms = as_decimal(payload.startKms)
@@ -188,33 +223,61 @@ def _apply_booking(row: OfficeBooking, payload: OfficeBookingIn, db: Session) ->
     row.close_duty_date = parse_optional_date(payload.closeDutyDate)
     row.toll = as_decimal(payload.toll)
     row.parking = as_decimal(payload.parking)
+    row.diesel_expense = as_decimal(payload.dieselExpense)
     row.ledger_id = payload.ledgerId
-    row.registered_vehicle_id = payload.registeredVehicleId
-    row.employee_id = payload.employeeId
-    _sync_booking_advances(db, row)
-
-
-def _sync_booking_advances(
-    db: Session, booking: OfficeBooking, *, force: bool = False
-) -> None:
-    """Advance totals come from payment rows once any payment exists."""
-    if booking.id is None:
-        return
-    rows = (
-        db.query(BookingPayment)
-        .filter(BookingPayment.office_booking_id == booking.id)
-        .all()
+    plate = (
+        db.query(RegisteredVehicle)
+        .options(joinedload(RegisteredVehicle.vehicle_type_ref))
+        .filter(RegisteredVehicle.id == payload.registeredVehicleId)
+        .first()
     )
-    if not rows and not force:
-        return
-    booking.advance = sum(
-        (row.amount or Decimal("0") for row in rows if row.kind == "advance"),
-        Decimal("0"),
+    _require(plate is not None, "Registered vehicle not found")
+    row.registered_vehicle_id = plate.id
+    row.veh_no = plate.reg_number
+    row.veh_owner = plate.owner or ""
+    driver = (
+        db.query(Employee).filter(Employee.id == payload.employeeId).first()
     )
-    booking.driver_advance = sum(
-        (row.amount or Decimal("0") for row in rows if row.kind == "driver_pay"),
-        Decimal("0"),
+    _require(driver is not None, "Driver not found")
+    _require(
+        (driver.role or "").strip().upper() == "DRIVER",
+        "Select a driver from employees",
     )
+    row.employee_id = driver.id
+    row.driver = driver.name
+    row.driver_phone = driver.mobile or ""
+    if row.vehicle_type_id:
+        type_row = (
+            db.query(VehicleType)
+            .filter(VehicleType.id == row.vehicle_type_id)
+            .first()
+        )
+        plate_kind = (
+            plate.vehicle_type_ref.kind
+            if plate.vehicle_type_ref is not None
+            else ""
+        )
+        type_kind = type_row.kind if type_row is not None else ""
+        if plate_kind and type_kind and is_coach_kind(type_kind) != is_coach_kind(
+            plate_kind
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Vehicle type and plate must both be cabs or both be coaches",
+            )
+    status_key = (row.status or "").strip().lower()
+    if status_key not in {"cancelled", "closed"} and duty_date is not None:
+        busy = busy_registered_vehicle_ids(
+            db,
+            duty_date,
+            closing_date or duty_date,
+            exclude_booking_id=row.id,
+        )
+        if plate.id in busy:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This vehicle is already on duty for these dates",
+            )
 
 
 def _booking_amount_value(row: OfficeBooking) -> float:
@@ -267,8 +330,8 @@ def _multi_duty_out(row: OfficeBooking) -> MultiDutyRowOut:
         id=row.id,
         bookingNo=row.booking_no,
         client=row.client,
-        guest=row.guest,
-        dateTime=row.date_time,
+        dutyDate=date_to_str(row.duty_date),
+        reportingTime=time_to_str(row.reporting_time),
         trip=row.trip,
         vehType=row.vehicle_package,
         amount=_booking_amount_value(row),
@@ -298,8 +361,8 @@ def _multi_duty_invoice_out(
                     officeBookingId=booking_id,
                     bookingNo="",
                     client="",
-                    guest="",
-                    dateTime="",
+                    dutyDate="",
+                    reportingTime="",
                     trip="",
                     vehType="",
                     amount=as_float(amount_by_booking.get(booking_id)),
@@ -311,8 +374,8 @@ def _multi_duty_invoice_out(
                 officeBookingId=booking_row.id,
                 bookingNo=booking_row.booking_no,
                 client=booking_row.client,
-                guest=booking_row.guest,
-                dateTime=booking_row.date_time,
+                dutyDate=date_to_str(booking_row.duty_date),
+                reportingTime=time_to_str(booking_row.reporting_time),
                 trip=booking_row.trip,
                 vehType=booking_row.vehicle_package,
                 amount=as_float(amount_by_booking.get(booking_id))
@@ -343,7 +406,7 @@ def list_bookings(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
 ) -> list[OfficeBookingOut]:
-    q = db.query(OfficeBooking)
+    q = db.query(OfficeBooking).options(joinedload(OfficeBooking.vehicle_type_ref))
     if chart in ("duty", "return"):
         q = q.filter(OfficeBooking.chart == chart)
     rows = q.order_by(OfficeBooking.id.desc()).all()
@@ -361,8 +424,9 @@ def list_multi_duty(
     q = db.query(OfficeBooking)
     if client and client.strip():
         q = q.filter(OfficeBooking.client.ilike(f"%{client.strip()}%"))
+    # `guest` kept as query alias — searches client (guest column removed).
     if guest and guest.strip():
-        q = q.filter(OfficeBooking.guest.ilike(f"%{guest.strip()}%"))
+        q = q.filter(OfficeBooking.client.ilike(f"%{guest.strip()}%"))
     if unbilled_only:
         billed_ids = [
             r[0]
@@ -506,6 +570,9 @@ def create_booking(
     db.add(row)
     db.commit()
     db.refresh(row)
+    status_key = (row.status or "").strip().lower()
+    if status_key in {"booked", "cancelled"}:
+        _mail_on_call(row, status=status_key)
     return _booking_out(row)
 
 
@@ -515,10 +582,37 @@ def get_booking(
     db: Session = Depends(get_db),
     _: User = Depends(get_staff_user),
 ) -> OfficeBookingOut:
-    row = db.query(OfficeBooking).filter(OfficeBooking.id == item_id).first()
+    row = (
+        db.query(OfficeBooking)
+        .options(joinedload(OfficeBooking.vehicle_type_ref))
+        .filter(OfficeBooking.id == item_id)
+        .first()
+    )
     if not row:
         raise HTTPException(status_code=404, detail="Booking not found")
     return _booking_out(row)
+
+
+def _with_locked_core_fields(row: OfficeBooking, payload: OfficeBookingIn) -> OfficeBookingIn:
+    """Edit keeps enquiry-shaped fields; ops (vehicle/driver/rates/status/time) stay free."""
+    return payload.model_copy(
+        update={
+            "client": row.client or "",
+            "guestPhone": row.guest_phone or "",
+            "guestEmail": row.guest_email or "",
+            "booker": row.booker or "",
+            "reference": row.reference or "",
+            "reporting": row.reporting or "",
+            "dropAddress": row.drop_address or "",
+            "trip": row.trip or "",
+            "chart": row.chart if row.chart in ("duty", "return") else "duty",
+            "dutyDate": date_to_str(row.duty_date),
+            "closingDate": date_to_str(row.closing_date),
+            "ledgerId": row.ledger_id,
+            "vehicleTypeId": row.vehicle_type_id,
+            "vehiclePackage": row.vehicle_package or "",
+        }
+    )
 
 
 @router.put("/bookings/{item_id}", response_model=OfficeBookingOut)
@@ -531,9 +625,13 @@ def update_booking(
     row = db.query(OfficeBooking).filter(OfficeBooking.id == item_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Booking not found")
-    _apply_booking(row, payload, db)
+    prev_status = (row.status or "").strip().lower()
+    _apply_booking(row, _with_locked_core_fields(row, payload), db)
     db.commit()
     db.refresh(row)
+    next_status = (row.status or "").strip().lower()
+    if next_status in {"booked", "cancelled"} and next_status != prev_status:
+        _mail_on_call(row, status=next_status)
     return _booking_out(row)
 
 
@@ -546,158 +644,17 @@ def delete_booking(
     row = db.query(OfficeBooking).filter(OfficeBooking.id == item_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Booking not found")
-    db.delete(row)
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-# —— Booking payments (advance / driver pay) ——
-
-
-def _payment_out(row: BookingPayment) -> BookingPaymentOut:
-    return BookingPaymentOut(
-        id=row.id,
-        officeBookingId=row.office_booking_id,
-        kind=row.kind,
-        ledgerId=row.ledger_id,
-        ledgerName=row.ledger_name,
-        creditDebitTo=row.credit_debit_to,
-        amount=as_float(row.amount),
-    )
-
-
-def _resolve_payment_ledger(
-    db: Session, ledger_id: int | None, ledger_name: str
-) -> tuple[int | None, str]:
-    name = (ledger_name or "").strip()
-    if ledger_id is not None:
-        ledger = db.query(Ledger).filter(Ledger.id == ledger_id).first()
-        if ledger:
-            return ledger.id, ledger.ledger_name
-    return ledger_id, name
-
-
-@router.get(
-    "/bookings/{booking_id}/payments",
-    response_model=list[BookingPaymentOut],
-)
-def list_booking_payments(
-    booking_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
-) -> list[BookingPaymentOut]:
-    booking = db.query(OfficeBooking).filter(OfficeBooking.id == booking_id).first()
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
-    rows = (
-        db.query(BookingPayment)
-        .filter(BookingPayment.office_booking_id == booking_id)
-        .order_by(BookingPayment.id.desc())
+    linked = (
+        db.query(HireRequest)
+        .filter(HireRequest.office_booking_id == item_id)
         .all()
     )
-    return [_payment_out(r) for r in rows]
-
-
-@router.post(
-    "/bookings/{booking_id}/payments",
-    response_model=BookingPaymentOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_booking_payment(
-    booking_id: int,
-    payload: BookingPaymentIn,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
-) -> BookingPaymentOut:
-    booking = db.query(OfficeBooking).filter(OfficeBooking.id == booking_id).first()
-    if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
-    ledger_id, ledger_name = _resolve_payment_ledger(
-        db, payload.ledgerId, payload.ledgerName
-    )
-    if not ledger_name:
-        raise HTTPException(status_code=400, detail="Ledger is required")
-    amount = as_decimal(payload.amount)
-    row = BookingPayment(
-        office_booking_id=booking_id,
-        kind=payload.kind,
-        ledger_id=ledger_id,
-        ledger_name=ledger_name,
-        credit_debit_to=(payload.creditDebitTo or "").strip(),
-        amount=amount,
-    )
-    db.add(row)
-    db.flush()
-    _sync_booking_advances(db, booking, force=True)
-    db.commit()
-    db.refresh(row)
-    return _payment_out(row)
-
-
-@router.put(
-    "/bookings/{booking_id}/payments/{payment_id}",
-    response_model=BookingPaymentOut,
-)
-def update_booking_payment(
-    booking_id: int,
-    payment_id: int,
-    payload: BookingPaymentIn,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
-) -> BookingPaymentOut:
-    row = (
-        db.query(BookingPayment)
-        .filter(
-            BookingPayment.id == payment_id,
-            BookingPayment.office_booking_id == booking_id,
-        )
-        .first()
-    )
-    if not row:
-        raise HTTPException(status_code=404, detail="Payment not found")
-    ledger_id, ledger_name = _resolve_payment_ledger(
-        db, payload.ledgerId, payload.ledgerName
-    )
-    if not ledger_name:
-        raise HTTPException(status_code=400, detail="Ledger is required")
-    row.kind = payload.kind
-    row.ledger_id = ledger_id
-    row.ledger_name = ledger_name
-    row.credit_debit_to = (payload.creditDebitTo or "").strip()
-    row.amount = as_decimal(payload.amount)
-    booking = db.query(OfficeBooking).filter(OfficeBooking.id == booking_id).first()
-    if booking:
-        _sync_booking_advances(db, booking, force=True)
-    db.commit()
-    db.refresh(row)
-    return _payment_out(row)
-
-
-@router.delete(
-    "/bookings/{booking_id}/payments/{payment_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
-def delete_booking_payment(
-    booking_id: int,
-    payment_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_staff_user),
-) -> Response:
-    row = (
-        db.query(BookingPayment)
-        .filter(
-            BookingPayment.id == payment_id,
-            BookingPayment.office_booking_id == booking_id,
-        )
-        .first()
-    )
-    if not row:
-        raise HTTPException(status_code=404, detail="Payment not found")
-    booking = db.query(OfficeBooking).filter(OfficeBooking.id == booking_id).first()
+    for hire in linked:
+        hire.office_booking_id = None
+        # Deleting a live duty reopens the desk; a cancelled stub stays cancelled.
+        if (hire.status or "").strip().lower() == "booked":
+            hire.status = "quoted"
     db.delete(row)
-    db.flush()
-    if booking:
-        _sync_booking_advances(db, booking, force=True)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
