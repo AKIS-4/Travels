@@ -1,0 +1,7 @@
+# If DOMAIN is set (e.g. api.theanandtravels.com), Caddy issues HTTPS automatically.
+# If DOMAIN is empty, serve HTTP on :80 only (OK for first bring-up by IP).
+
+{$DOMAIN::80} {
+	encode gzip
+	reverse_proxy api:8000
+}
