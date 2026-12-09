@@ -55,10 +55,19 @@ export default function BackofficeAuthLayout({
         return;
       }
 
+      const ownerOnlyPrefixes = [
+        "/backoffice/office-users",
+        "/backoffice/masters",
+        "/backoffice/billings",
+        "/backoffice/finance",
+        "/backoffice/mis",
+      ];
       if (
-        (pathname.startsWith("/backoffice/office-users") ||
-          pathname === "/backoffice/masters/employees/new") &&
-        !isOwnerAccess(current)
+        !isOwnerAccess(current) &&
+        ownerOnlyPrefixes.some(
+          (prefix) =>
+            pathname === prefix || pathname.startsWith(`${prefix}/`)
+        )
       ) {
         router.replace("/backoffice/dashboard");
         return;

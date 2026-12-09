@@ -9,7 +9,6 @@ import { ApiError } from "@/lib/api";
 import {
   EMPTY_REGISTERED_VEHICLE,
   createRegisteredVehicle,
-  isLastFiveDigits,
   type VehicleFormState,
 } from "@/lib/vehicle-register";
 
@@ -22,13 +21,6 @@ export default function NewRegisteredVehiclePage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.regNumber.trim() || !form.vehicleTypeId) return;
-    if (
-      !isLastFiveDigits(form.engineNumber) ||
-      !isLastFiveDigits(form.chassisNumber)
-    ) {
-      setError("Engine and chassis numbers must be the last 5 digits only.");
-      return;
-    }
     setSaving(true);
     setError(null);
     try {

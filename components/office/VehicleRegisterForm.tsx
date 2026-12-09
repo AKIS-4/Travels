@@ -61,14 +61,12 @@ const DOC_FIELDS: {
   {
     key: "engineNumber",
     label: "Engine number",
-    hint: "Last 5 digits",
-    maxLength: 5,
+    hint: "Full engine number",
   },
   {
     key: "chassisNumber",
     label: "Chassis number",
-    hint: "Last 5 digits",
-    maxLength: 5,
+    hint: "Full chassis / VIN",
   },
   { key: "permitNumber", label: "Permit number" },
 ];

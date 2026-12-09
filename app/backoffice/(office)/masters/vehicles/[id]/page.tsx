@@ -8,7 +8,6 @@ import VehicleRegisterForm from "@/components/office/VehicleRegisterForm";
 import { ApiError } from "@/lib/api";
 import {
   getRegisteredVehicleById,
-  isLastFiveDigits,
   toVehicleForm,
   updateRegisteredVehicle,
   type RegisteredVehicle,
@@ -110,15 +109,6 @@ export default function RegisteredVehicleDetailPage() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (!draft.regNumber.trim() || !draft.vehicleTypeId) return;
-            if (
-              !isLastFiveDigits(draft.engineNumber) ||
-              !isLastFiveDigits(draft.chassisNumber)
-            ) {
-              setError(
-                "Engine and chassis numbers must be the last 5 digits only."
-              );
-              return;
-            }
             setSaving(true);
             setError(null);
             try {

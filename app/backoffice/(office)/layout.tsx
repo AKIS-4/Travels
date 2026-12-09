@@ -297,26 +297,37 @@ export default function OfficeLayout({
       <p className="mb-1.5 mt-4 px-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
         Anand office
       </p>
-      <NavGroup
-        id="masters"
-        label="Masters"
-        icon={Building2}
-        items={mastersNav}
-      />
+      {showOwner && (
+        <NavGroup
+          id="masters"
+          label="Masters"
+          icon={Building2}
+          items={mastersNav}
+        />
+      )}
       <NavGroup
         id="bookings"
         label="Bookings"
         icon={Briefcase}
         items={bookingsNav}
       />
-      <NavGroup
-        id="billings"
-        label="Billings"
-        icon={FileSpreadsheet}
-        items={billingsNav}
-      />
-      <NavGroup id="finance" label="Finance" icon={Wallet} items={financeNav} />
-      <NavGroup id="mis" label="MIS" icon={PieChart} items={misNav} />
+      {showOwner && (
+        <>
+          <NavGroup
+            id="billings"
+            label="Billings"
+            icon={FileSpreadsheet}
+            items={billingsNav}
+          />
+          <NavGroup
+            id="finance"
+            label="Finance"
+            icon={Wallet}
+            items={financeNav}
+          />
+          <NavGroup id="mis" label="MIS" icon={PieChart} items={misNav} />
+        </>
+      )}
     </nav>
   );
 

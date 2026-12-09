@@ -108,8 +108,8 @@ class RegisteredVehicleIn(BaseModel):
     owner: str = ""
     vehicleTypeId: Optional[int] = Field(default=None, alias="vehicle_type_id")
     billingLocation: str = Field(default="", alias="billing_location")
-    engineNumber: str = Field(default="", max_length=5, alias="engine_number")
-    chassisNumber: str = Field(default="", max_length=5, alias="chassis_number")
+    engineNumber: str = Field(default="", max_length=128, alias="engine_number")
+    chassisNumber: str = Field(default="", max_length=128, alias="chassis_number")
     permitNumber: str = Field(default="", alias="permit_number")
     registrationDate: str = Field(default="", alias="registration_date")
     pucDueDate: str = Field(default="", alias="puc_due_date")
@@ -119,14 +119,7 @@ class RegisteredVehicleIn(BaseModel):
     permitDueDate: str = Field(default="", alias="permit_due_date")
 
     @model_validator(mode="after")
-    def last_five_digits(self) -> "RegisteredVehicleIn":
-        for label, value in (
-            ("engineNumber", self.engineNumber),
-            ("chassisNumber", self.chassisNumber),
-        ):
-            cleaned = (value or "").strip()
-            if cleaned and (not cleaned.isdigit() or len(cleaned) > 5):
-                raise ValueError(f"{label} must be the last 5 digits only")
+    def normalize_engine_chassis(self) -> "RegisteredVehicleIn":
         self.engineNumber = (self.engineNumber or "").strip()
         self.chassisNumber = (self.chassisNumber or "").strip()
         return self

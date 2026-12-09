@@ -179,9 +179,3 @@ export function valueOrDash(value: string) {
   return value?.trim() ? value : "—";
 }
 
-/** Last 5 digits only (empty allowed). */
-export function isLastFiveDigits(value: string): boolean {
-  const cleaned = value.trim();
-  if (!cleaned) return true;
-  return /^\d{1,5}$/.test(cleaned);
-}
