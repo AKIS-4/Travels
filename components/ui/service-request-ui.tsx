@@ -5,15 +5,17 @@ import type { LucideIcon } from "lucide-react";
 import { CheckCircle2, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export const serviceInputClass =
-  "w-full h-12 rounded-xl border-2 border-stone-300 bg-[var(--paper)] pl-10 pr-3.5 text-sm text-[var(--ink)] placeholder:text-stone-400 outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20";
+import {
+  fieldInputClass,
+  fieldInputIconClass,
+  fieldSelectClass,
+  fieldTextareaClass,
+} from "@/lib/form-field-classes";
 
-export const serviceSelectClass =
-  "w-full h-12 rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-3.5 text-sm text-[var(--ink)] outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20";
-
-export const serviceTextareaClass =
-  "w-full resize-y rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-3.5 py-3 text-sm text-[var(--ink)] outline-none transition placeholder:text-stone-400 hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20";
-
+export const serviceInputClass = fieldInputIconClass;
+export const serviceSelectClass = fieldSelectClass;
+export const serviceTextareaClass = fieldTextareaClass;
+export const serviceInputPlainClass = fieldInputClass;
 export const serviceLabelClass = "mb-2 block text-sm font-semibold text-stone-700";
 
 export function FieldIcon({ children }: { children: React.ReactNode }) {

@@ -1,25 +1,20 @@
 import { apiFetch } from "@/lib/api";
+import { CAB_KINDS, COACH_KINDS, isCoachKind } from "@/lib/vehicle-types";
+
+export { CAB_KINDS, COACH_KINDS, isCoachKind };
+
+export const CAB_FLEET_KINDS = CAB_KINDS.join(",");
+export const COACH_FLEET_KINDS = COACH_KINDS.join(",");
 
 export type HireFleetVehicle = {
   id: number;
-  slug: string;
   name: string;
-  category: "Car" | "Bus";
-  variant: string;
-  tagline: string;
+  kind: string;
   seats: number;
-  luggage: string;
   ac: boolean;
-  transmission: string;
+  fuel: string;
   startingFrom: number;
-  /** Used for provisional outstation estimate until Maps API is wired */
   perKmRate: number;
-  image: string;
-  imageAlt: string;
-  highlights: string[];
-  included: string[];
-  extras: { label: string; value: string }[];
-  bestFor: string[];
 };
 
 export type HireTripSearch = {
@@ -52,36 +47,71 @@ export type HireQuoteBreakdown = {
   provider?: string;
 };
 
+export const FARE_INCLUDED = [
+  "Driver",
+  "Fuel in the distance fare",
+];
+
+export const FARE_EXCLUDED_LATER = [
+  "Parking",
+  "Waiting / extra hours",
+  "Extra km beyond this estimate",
+  "State permits / border tax",
+  "Driver night halt",
+];
+
 const FLEET_BASE = "/api/v1/hire/fleet";
 
-function normalizeVehicle(raw: HireFleetVehicle): HireFleetVehicle {
-  const category = raw.category === "Bus" ? "Bus" : "Car";
-  return {
-    ...raw,
-    category,
-    highlights: raw.highlights ?? [],
-    included: raw.included ?? [],
-    extras: raw.extras ?? [],
-    bestFor: raw.bestFor ?? [],
-    image: raw.image || "",
-    imageAlt: raw.imageAlt || raw.name,
-  };
+export function tripNeedsReturnDate(tripType: string) {
+  return tripType === "Round trip" || tripType === "Outstation";
 }
 
-export async function loadHireFleet(): Promise<HireFleetVehicle[]> {
-  const rows = await apiFetch<HireFleetVehicle[]>(FLEET_BASE, { auth: false });
-  return rows.map(normalizeVehicle);
+export type HireFleetQuery = {
+  kinds?: string;
+  from?: string;
+  to?: string;
+};
+
+function fleetQuery(opts?: HireFleetQuery) {
+  const params = new URLSearchParams();
+  if (opts?.kinds) params.set("kinds", opts.kinds);
+  if (opts?.from) params.set("from", opts.from);
+  if (opts?.to) params.set("to", opts.to);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+export function hireDateWindow(trip: {
+  tripType: string;
+  departureDate: string;
+  returnDate: string;
+}) {
+  const from = trip.departureDate;
+  const to =
+    tripNeedsReturnDate(trip.tripType) && trip.returnDate
+      ? trip.returnDate
+      : trip.departureDate;
+  return { from, to };
+}
+
+export async function loadHireFleet(
+  opts?: HireFleetQuery
+): Promise<HireFleetVehicle[]> {
+  return apiFetch<HireFleetVehicle[]>(`${FLEET_BASE}${fleetQuery(opts)}`, {
+    auth: false,
+  });
 }
 
 export async function getHireVehicle(
-  slug: string
+  vehicleTypeId: number,
+  opts?: HireFleetQuery
 ): Promise<HireFleetVehicle | null> {
+  if (!Number.isInteger(vehicleTypeId) || vehicleTypeId < 1) return null;
   try {
-    const row = await apiFetch<HireFleetVehicle>(
-      `${FLEET_BASE}/${encodeURIComponent(slug)}`,
+    return await apiFetch<HireFleetVehicle>(
+      `${FLEET_BASE}/${vehicleTypeId}${fleetQuery(opts)}`,
       { auth: false }
     );
-    return normalizeVehicle(row);
   } catch {
     return null;
   }
@@ -89,47 +119,6 @@ export async function getHireVehicle(
 
 export function formatStartingFrom(amount: number) {
   return amount.toLocaleString("en-IN");
-}
-
-/** Known corridor distances (km) until Google Routes is wired. */
-const CORRIDOR_KM: Record<string, number> = {
-  "pune|mumbai": 150,
-  "mumbai|pune": 150,
-  "pune|lonavala": 65,
-  "lonavala|pune": 65,
-  "pune|nashik": 210,
-  "nashik|pune": 210,
-  "mumbai|nashik": 170,
-  "nashik|mumbai": 170,
-  "pune|aurangabad": 230,
-  "aurangabad|pune": 230,
-  "mumbai|goa": 590,
-  "goa|mumbai": 590,
-  "pune|goa": 450,
-  "goa|pune": 450,
-  "pune airport|pune": 20,
-  "mumbai airport|mumbai": 25,
-};
-
-function normalizePlace(value: string) {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function corridorKey(a: string, b: string) {
-  return `${normalizePlace(a)}|${normalizePlace(b)}`;
-}
-
-export function estimateRouteKm(pickup: string, destination: string) {
-  const direct = CORRIDOR_KM[corridorKey(pickup, destination)];
-  if (direct) return direct;
-
-  // Stable provisional estimate from place strings (placeholder for Maps).
-  const seed = `${normalizePlace(pickup)}>${normalizePlace(destination)}`;
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  }
-  return 40 + (hash % 420);
 }
 
 function isNightHours(time: string) {
@@ -144,47 +133,34 @@ export function estimateHireQuote(
   trip: HireTripSearch,
   route?: HireRouteMetrics | null
 ): HireQuoteBreakdown {
-  const oneWayKm = route?.distanceKm ?? estimateRouteKm(trip.pickup, trip.destination);
+  const oneWayKm = route?.distanceKm ?? 0;
   const isLocal =
     trip.tripType === "Local / hourly" || trip.tripType === "Airport transfer";
-  const isRound = trip.tripType === "Round trip";
+  const isRound = tripNeedsReturnDate(trip.tripType);
   const roundTripMultiplier = isRound ? 2 : 1;
   const billableKm = Math.round(oneWayKm * roundTripMultiplier * 10) / 10;
 
   const distanceFare = Math.round(billableKm * vehicle.perKmRate);
-  const packageFloor = isLocal
+  const baseFare = isLocal
     ? vehicle.startingFrom
     : Math.max(vehicle.startingFrom, distanceFare);
-  const baseFare = packageFloor;
 
-  const oneWayToll =
-    route != null
-      ? Math.round(route.tollInr)
-      : Math.round(
-          Math.min(
-            4500,
-            Math.max(80, oneWayKm * (vehicle.category === "Bus" ? 4.5 : 2.8))
-          )
-        );
+  const oneWayToll = route != null ? Math.round(route.tollInr) : 0;
   const tollEstimate = Math.round(oneWayToll * roundTripMultiplier);
-  const nightCharge = isNightHours(trip.departureTime)
-    ? vehicle.category === "Bus"
-      ? 500
-      : 300
-    : 0;
+  const nightCharge = isNightHours(trip.departureTime) ? 300 : 0;
 
   const tollLabel =
     route?.tollSource === "google_fastag"
       ? "Toll estimate (Google FASTag)"
       : route?.tollSource?.startsWith("fallback")
-        ? "Toll estimate (incl. buffer)"
-        : "Toll estimate (incl.)";
+        ? "Toll estimate (buffer)"
+        : "Toll estimate";
 
   const lineItems = [
     {
       label: isLocal
-        ? "Package fare (driver + fuel estimate)"
-        : `Distance fare (~${billableKm} km, fuel + vehicle)`,
+        ? "Package fare (driver + fuel)"
+        : `Distance fare (~${billableKm} km)`,
       amount: baseFare,
     },
     { label: tollLabel, amount: tollEstimate },

@@ -5,6 +5,7 @@ import { Printer } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { formatInr, runMisReport, type MisReport } from "@/lib/finance";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 const KIND_MAP: Record<string, string> = {
   "Total outstandings": "total_outstandings",
   "Outstanding statement": "outstanding",
@@ -65,9 +66,7 @@ export default function StatementsPage() {
     }
   }
 
-  const inputClass =
-    "h-10 w-full rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
-
+  
   return (
     <div className="w-full space-y-5">
       <div>

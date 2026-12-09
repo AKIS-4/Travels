@@ -24,8 +24,8 @@ export const PACKAGE_CATEGORIES: PackageCategory[] = [
 export const EMPTY_PACKAGE_TYPE: PackageTypeInput = {
   category: "LOCAL",
   name: "",
-  maxKms: 80,
-  maxHrs: 8,
+  maxKms: 0,
+  maxHrs: 0,
 };
 
 export const SEED_PACKAGE_TYPES: PackageType[] = [

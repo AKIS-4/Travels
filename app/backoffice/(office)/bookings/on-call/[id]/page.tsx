@@ -4,21 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
-import BookingEmailPreview from "@/components/office/BookingEmailPreview";
 import BookingForm from "@/components/office/BookingForm";
-import BookingPaymentsPanel from "@/components/office/BookingPaymentsPanel";
 import { ApiError } from "@/lib/api";
-import { cn } from "@/lib/utils";
 import {
   BOOKING_PRINT_DUMMY_URL,
   deleteOnCallBooking,
   getOnCallBookingById,
   updateOnCallBooking,
+  validateOnCallBooking,
   type OnCallBooking,
   type OnCallBookingInput,
 } from "@/lib/on-call-bookings";
-
-type Tab = "details" | "closing" | "email";
 
 export default function OnCallBookingDetailPage() {
   const params = useParams();
@@ -31,7 +27,6 @@ export default function OnCallBookingDetailPage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("details");
   const [pendingDelete, setPendingDelete] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
 
@@ -67,6 +62,11 @@ export default function OnCallBookingDetailPage() {
 
   async function handleSave() {
     if (!item || !draft) return;
+    const message = validateOnCallBooking(draft);
+    if (message) {
+      setError(message);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -125,12 +125,6 @@ export default function OnCallBookingDetailPage() {
     );
   }
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "details", label: "Details" },
-    { id: "closing", label: "Driver closing" },
-    { id: "email", label: "E-mail" },
-  ];
-
   return (
     <div className="w-full space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -143,21 +137,19 @@ export default function OnCallBookingDetailPage() {
             Back to on call
           </Link>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
-            {item.bookingNo || item.dsNo || `Booking #${item.id}`}
+            {item.bookingNo || `Booking #${item.id}`}
           </h1>
           <p className="mt-1 text-sm text-stone-500">
-            {item.client || "No client"} · {item.guest || "No guest"} ·{" "}
-            {item.chart}
+            {item.client || "No client"}
+            {item.guestPhone ? ` · ${item.guestPhone}` : ""} ·{" "}
+            {item.chart === "return" ? "Return journey" : "One way journey"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {!editing ? (
             <button
               type="button"
-              onClick={() => {
-                if (tab === "email") setTab("details");
-                setEditing(true);
-              }}
+              onClick={() => setEditing(true)}
               className="h-10 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900"
             >
               Edit
@@ -178,7 +170,7 @@ export default function OnCallBookingDetailPage() {
               </button>
               <button
                 type="button"
-                disabled={saving || !draft.bookingNo.trim()}
+                disabled={saving}
                 onClick={handleSave}
                 className="h-10 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-60"
               >
@@ -210,44 +202,13 @@ export default function OnCallBookingDetailPage() {
         </p>
       )}
 
-      <div className="flex gap-1 rounded-xl border border-stone-200 bg-white p-1 shadow-sm">
-        {tabs.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setTab(entry.id)}
-            className={cn(
-              "h-9 flex-1 rounded-lg text-sm font-semibold transition",
-              tab === entry.id
-                ? "bg-teal-800 text-white"
-                : "text-stone-600 hover:bg-stone-50"
-            )}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "details" ? (
-        <div className="space-y-5">
-          <BookingForm
-            mode={editing ? "edit" : "view"}
-            section="details"
-            value={draft}
-            onChange={setDraft}
-          />
-          <BookingPaymentsPanel bookingId={item.id} />
-        </div>
-      ) : null}
-      {tab === "closing" ? (
-        <BookingForm
-          mode={editing ? "edit" : "view"}
-          section="closing"
-          value={draft}
-          onChange={setDraft}
-        />
-      ) : null}
-      {tab === "email" ? <BookingEmailPreview value={draft} /> : null}
+      <BookingForm
+        mode={editing ? "edit" : "view"}
+        includeClosing
+        bookingId={item.id}
+        value={draft}
+        onChange={setDraft}
+      />
 
       {showPrint && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4">

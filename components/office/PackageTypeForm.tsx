@@ -8,14 +8,13 @@ import {
   type PackageTypeInput,
 } from "@/lib/package-types";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 type Props = {
   value: PackageTypeInput;
   mode: "view" | "edit" | "create";
   onChange?: (next: PackageTypeInput) => void;
 };
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 outline-none transition focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
 export default function PackageTypeForm({ value, mode, onChange }: Props) {
   const editing = mode === "edit" || mode === "create";

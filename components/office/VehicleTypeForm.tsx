@@ -9,14 +9,13 @@ import {
   type VehicleTypeInput,
 } from "@/lib/vehicle-types";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 type Props = {
   value: VehicleTypeInput;
   mode: "view" | "edit" | "create";
   onChange?: (next: VehicleTypeInput) => void;
 };
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 outline-none transition focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
 export default function VehicleTypeForm({ value, mode, onChange }: Props) {
   const editing = mode === "edit" || mode === "create";
@@ -36,9 +35,7 @@ export default function VehicleTypeForm({ value, mode, onChange }: Props) {
           ["Kind", value.kind],
           ["AC", value.ac ? "Yes" : "No"],
           ["Fuel", value.fuel],
-          ["Mileage (km/l)", value.mileage],
           ["Seats", value.seatingCapacity],
-          ["Show on hire website", value.listOnHire ? "Yes" : "No"],
         ].map(([label, val]) => (
           <div
             key={String(label)}
@@ -108,41 +105,18 @@ export default function VehicleTypeForm({ value, mode, onChange }: Props) {
           ))}
         </select>
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-stone-500">
-            Mileage (km/l)
-          </span>
-          <input
-            type="number"
-            min={0}
-            step="0.1"
-            className={inputClass}
-            value={value.mileage}
-            onChange={(e) => set("mileage", Number(e.target.value) || 0)}
-          />
-        </label>
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-stone-500">Seats</span>
-          <input
-            type="number"
-            min={1}
-            step="1"
-            className={inputClass}
-            value={value.seatingCapacity}
-            onChange={(e) =>
-              set("seatingCapacity", Number(e.target.value) || 0)
-            }
-          />
-        </label>
-      </div>
-      <label className="flex items-center gap-2 text-sm text-stone-800">
+      <label className="block max-w-xs space-y-1.5">
+        <span className="text-xs font-medium text-stone-500">Seats</span>
         <input
-          type="checkbox"
-          checked={value.listOnHire}
-          onChange={(e) => set("listOnHire", e.target.checked)}
+          type="number"
+          min={0}
+          step="1"
+          className={inputClass}
+          value={value.seatingCapacity}
+          onChange={(e) =>
+            set("seatingCapacity", Number(e.target.value) || 0)
+          }
         />
-        Show on the public hire page
       </label>
     </div>
   );

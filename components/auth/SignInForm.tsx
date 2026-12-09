@@ -2,14 +2,21 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Globe, Eye, EyeOff, Mail, Lock, ArrowRight } from "lucide-react";
 import { motion } from "framer-motion";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 import { apiFetch, ApiError } from "@/lib/api";
 import { setAuth, type AuthResponse } from "@/lib/auth";
 
+/** Safe in-app path after login (middleware must see the session cookie on a full load). */
+function postAuthPath(next: string | null): string {
+  if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+  return "/";
+}
+
 export default function SignInForm() {
-  const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail]       = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw]     = useState(false);
@@ -28,10 +35,10 @@ export default function SignInForm() {
         body: { email: email.trim(), password },
       });
       setAuth(data);
-      router.push("/");
+      // Full navigation so middleware receives the new cookie (soft router.push races on first login).
+      window.location.assign(postAuthPath(searchParams.get("next")));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Sign in failed. Please try again.");
-    } finally {
       setLoading(false);
     }
   }
@@ -180,18 +187,7 @@ export default function SignInForm() {
             <div className="flex-1 h-px bg-slate-200" />
           </div>
 
-          {/* Social */}
-          <div className="grid grid-cols-2 gap-3">
-            {["Google", "Apple"].map(provider => (
-              <button
-                key={provider}
-                type="button"
-                className="h-11 flex items-center justify-center gap-2 border border-slate-200 rounded-xl bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
-              >
-                {provider === "Google" ? "🌐" : "🍎"} {provider}
-              </button>
-            ))}
-          </div>
+          <GoogleAuthButton label="Continue with Google" />
 
           {/* Sign up link */}
           <p className="mt-7 text-center text-sm text-slate-500">

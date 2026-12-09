@@ -11,7 +11,6 @@ import {
   Menu,
   X,
   IndianRupee,
-  Package,
   Map,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
@@ -23,7 +22,6 @@ const sidebarLinks = [
   { label: "Tickets", href: "/dashboard/tickets", icon: Ticket },
   { label: "Veena Tours", href: "/dashboard/tours", icon: Map },
   { label: "Forex", href: "/dashboard/forex", icon: IndianRupee },
-  { label: "Import/Export", href: "/dashboard/import-export", icon: Package },
 ];
 
 export default function DashboardLayout({

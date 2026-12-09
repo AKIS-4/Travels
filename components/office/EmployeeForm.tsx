@@ -8,21 +8,20 @@ import {
   type EmployeeRole,
 } from "@/lib/employees";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 type Props = {
   value: EmployeeInput;
   mode: "view" | "edit" | "create";
   onChange?: (next: EmployeeInput) => void;
 };
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
 const VIEW_FIELDS: { key: keyof EmployeeInput; label: string }[] = [
   { key: "name", label: "Employee name" },
   { key: "role", label: "Role" },
   { key: "mobile", label: "Mobile" },
+  { key: "email", label: "Email" },
   { key: "address", label: "Address" },
-  { key: "education", label: "Education" },
   { key: "employer", label: "Employer" },
   { key: "licenseNumber", label: "License number" },
   { key: "licenseExpDate", label: "License exp date" },
@@ -93,8 +92,8 @@ export default function EmployeeForm({ value, mode, onChange }: Props) {
         {(
           [
             ["mobile", "Mobile", "text"],
+            ["email", "Email", "email"],
             ["address", "Address", "text"],
-            ["education", "Education", "text"],
             ["employer", "Employer", "text"],
             ["licenseNumber", "License number", "text"],
             ["licenseExpDate", "License exp date", "date"],

@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { BusFront, Car, Users } from "lucide-react";
 import HireBrowseClient from "@/components/hire/HireBrowseClient";
 import DailyBusBrowseClient from "@/components/hire/DailyBusBrowseClient";
-import GroupBusList from "@/components/hire/GroupBusList";
 import {
   ServiceModeTabs,
   ServicePageHero,
@@ -77,7 +76,7 @@ export default function HirePageClient() {
           ) : mode === "daily" ? (
             <DailyBusBrowseClient />
           ) : (
-            <GroupBusList />
+            <HireBrowseClient embedded variant="group" />
           )}
         </div>
       </div>

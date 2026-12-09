@@ -90,8 +90,8 @@ export default function HeroSection() {
                 copy: "Train, bus and Veena World enquiries handled on WhatsApp after you submit.",
               },
               {
-                title: "Forex & cargo",
-                copy: "Currency and import-export requests for the same desk that knows your trip.",
+                title: "Forex",
+                copy: "Currency requests for the same desk that knows your trip.",
               },
             ].map((item, index) => (
               <motion.div

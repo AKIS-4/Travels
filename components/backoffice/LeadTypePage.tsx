@@ -15,12 +15,14 @@ type LeadTypePageProps = {
   type: LeadType;
   description: string;
   title?: string;
+  eyebrow?: string;
 };
 
 export default function LeadTypePage({
   type,
   description,
   title,
+  eyebrow = "Enquiries",
 }: LeadTypePageProps) {
   const [leads, setLeads] = useState<BackofficeLead[]>([]);
   const [status, setStatus] = useState("all");
@@ -54,7 +56,7 @@ export default function LeadTypePage({
     <div className="space-y-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
-          Desk
+          {eyebrow}
         </p>
         <h1 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
           {title ?? `${LEAD_TYPE_LABEL[type]} leads`}

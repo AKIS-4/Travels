@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/api";
 import {
   EMPTY_ON_CALL_BOOKING,
   createOnCallBooking,
+  validateOnCallBooking,
   type OnCallBookingInput,
 } from "@/lib/on-call-bookings";
 
@@ -20,7 +21,11 @@ export default function NewOnCallBookingPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.bookingNo.trim()) return;
+    const message = validateOnCallBooking(form);
+    if (message) {
+      setError(message);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -58,7 +63,7 @@ export default function NewOnCallBookingPage() {
             {error}
           </p>
         )}
-        <BookingForm mode="create" section="details" value={form} onChange={setForm} />
+        <BookingForm mode="create" value={form} onChange={setForm} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Link
             href="/backoffice/bookings/on-call"
@@ -68,7 +73,7 @@ export default function NewOnCallBookingPage() {
           </Link>
           <button
             type="submit"
-            disabled={saving || !form.bookingNo.trim()}
+            disabled={saving}
             className="h-11 rounded-xl bg-teal-800 px-5 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-60"
           >
             {saving ? "Saving…" : "Add booking"}

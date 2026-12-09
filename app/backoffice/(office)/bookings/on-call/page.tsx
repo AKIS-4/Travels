@@ -3,44 +3,66 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
-  deleteOnCallBooking,
+  ON_CALL_STATUSES,
   filterOnCallBookings,
+  formatDutyWhen,
   loadOnCallBookings,
   valueOrDash,
   type OnCallBooking,
 } from "@/lib/on-call-bookings";
+import { vehicleFamilyOf, type VehicleFamily } from "@/lib/vehicle-types";
+
+type JourneyFilter = "all" | "duty" | "return";
+type StatusFilter = "all" | "Booked" | "Closed" | "Cancelled";
+type FamilyFilter = "all" | VehicleFamily;
+
+type PanelFilters = {
+  journey: JourneyFilter;
+  family: FamilyFilter;
+  status: StatusFilter;
+};
+
+const EMPTY_PANEL: PanelFilters = {
+  journey: "all",
+  family: "all",
+  status: "all",
+};
+
+function journeyLabel(chart: string) {
+  return chart === "return" ? "Return" : "One way";
+}
+
+function countActiveFilters(filters: PanelFilters) {
+  let n = 0;
+  if (filters.journey !== "all") n += 1;
+  if (filters.family !== "all") n += 1;
+  if (filters.status !== "all") n += 1;
+  return n;
+}
 
 function BookingTable({
-  title,
   rows,
   onOpen,
-  onEdit,
-  onDelete,
 }: {
-  title: string;
   rows: OnCallBooking[];
   onOpen: (row: OnCallBooking) => void;
-  onEdit: (row: OnCallBooking) => void;
-  onDelete: (row: OnCallBooking) => void;
 }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-      <div className="border-b border-stone-200 bg-stone-50 px-4 py-3">
-        <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
-      </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1180px] border-collapse text-left text-[12px]">
+        <table className="w-full min-w-[1100px] border-collapse text-left text-[12px]">
           <thead>
             <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-semibold uppercase tracking-[0.06em] text-stone-500">
               {[
-                "#DS No",
+                "Booking no",
+                "Journey",
                 "Date & time",
-                "Client",
-                "Guest",
+                "Customer",
+                "Mobile",
                 "Reporting",
                 "Trip",
                 "Veh / package",
@@ -48,11 +70,9 @@ function BookingTable({
                 "Veh no",
                 "Driver",
                 "Status",
-                "Location",
-                "",
               ].map((label) => (
                 <th
-                  key={label || "actions"}
+                  key={label}
                   className="whitespace-nowrap px-3 py-2.5 font-semibold"
                 >
                   {label}
@@ -64,10 +84,10 @@ function BookingTable({
             {rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={13}
+                  colSpan={12}
                   className="px-4 py-12 text-center text-sm text-stone-500"
                 >
-                  No bookings in this chart for the selected filters.
+                  No bookings in this list for the selected filters.
                 </td>
               </tr>
             ) : (
@@ -89,17 +109,19 @@ function BookingTable({
                   )}
                 >
                   <td className="px-3 py-2.5 font-semibold text-stone-900">
-                    {valueOrDash(row.dsNo || row.bookingNo)}
+                    {valueOrDash(row.bookingNo)}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-stone-700">
-                    {valueOrDash(row.dateTime)}
+                    {journeyLabel(row.chart)}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-stone-700">
+                    {valueOrDash(formatDutyWhen(row.dutyDate, row.reportingTime))}
                   </td>
                   <td className="px-3 py-2.5 font-medium text-stone-900">
                     {valueOrDash(row.client)}
                   </td>
                   <td className="px-3 py-2.5 text-stone-700">
-                    <div>{valueOrDash(row.guest)}</div>
-                    <div className="text-stone-500">{row.guestPhone || ""}</div>
+                    {valueOrDash(row.guestPhone)}
                   </td>
                   <td className="px-3 py-2.5 text-stone-700">
                     {valueOrDash(row.reporting)}
@@ -132,35 +154,6 @@ function BookingTable({
                       {valueOrDash(row.status)}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-stone-700">
-                    {valueOrDash(row.location)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <div className="inline-flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onEdit(row);
-                        }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-400 hover:bg-teal-50 hover:text-teal-800"
-                        aria-label={`Edit ${row.bookingNo}`}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDelete(row);
-                        }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-400 hover:bg-rose-50 hover:text-rose-700"
-                        aria-label={`Delete ${row.bookingNo}`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </td>
                 </tr>
               ))
             )}
@@ -180,26 +173,15 @@ export default function OnCallBookingsPage() {
   const [text, setText] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<PanelFilters>(EMPTY_PANEL);
+  const [filters, setFilters] = useState<PanelFilters>(EMPTY_PANEL);
   const [applied, setApplied] = useState({
     bookingNo: "",
     text: "",
     fromDate: "",
     toDate: "",
   });
-  const [pendingDelete, setPendingDelete] = useState<OnCallBooking | null>(
-    null
-  );
-
-  async function refreshItems() {
-    try {
-      setItems(await loadOnCallBookings());
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Failed to load bookings."
-      );
-    }
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -222,40 +204,61 @@ export default function OnCallBookingsPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!panelOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setPanelOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelOpen]);
+
   const filtered = useMemo(
     () => filterOnCallBookings(items, applied),
     [applied, items]
   );
 
-  const dutyRows = filtered.filter((item) => item.chart === "duty");
-  const returnRows = filtered.filter((item) => item.chart === "return");
+  const listed = filtered.filter((item) => {
+    if (filters.journey !== "all" && item.chart !== filters.journey) return false;
+    if (filters.status !== "all" && item.status !== filters.status) return false;
+    if (
+      filters.family !== "all" &&
+      vehicleFamilyOf(item.vehicleKind) !== filters.family
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const activeFilterCount = countActiveFilters(filters);
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     setApplied({ bookingNo, text, fromDate, toDate });
   }
 
-  async function handleRefresh() {
-    setBookingNo("");
-    setText("");
-    setFromDate("");
-    setToDate("");
-    setApplied({ bookingNo: "", text: "", fromDate: "", toDate: "" });
-    await refreshItems();
+  function openFilters() {
+    if (panelOpen) {
+      setPanelOpen(false);
+      return;
+    }
+    setDraftFilters(filters);
+    setPanelOpen(true);
   }
 
-  async function confirmDelete() {
-    if (!pendingDelete) return;
-    try {
-      await deleteOnCallBooking(pendingDelete.id);
-      setItems(await loadOnCallBookings());
-      setPendingDelete(null);
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Failed to delete booking."
-      );
-    }
+  function applyFilters() {
+    setFilters(draftFilters);
+    setPanelOpen(false);
+  }
+
+  function clearFilters() {
+    setDraftFilters(EMPTY_PANEL);
+    setFilters(EMPTY_PANEL);
+    setPanelOpen(false);
+  }
+
+  function removeFilter(key: keyof PanelFilters) {
+    setFilters((prev) => ({ ...prev, [key]: "all" }));
   }
 
   if (!ready) {
@@ -283,7 +286,7 @@ export default function OnCallBookingsPage() {
             On call
           </h1>
           <p className="mt-1 text-sm text-stone-500">
-            {dutyRows.length} duty · {returnRows.length} return
+            {listed.length} booking{listed.length === 1 ? "" : "s"}
           </p>
         </div>
         <Link
@@ -297,115 +300,271 @@ export default function OnCallBookingsPage() {
 
       <form
         onSubmit={handleSearch}
-        className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+        className="flex flex-wrap items-end gap-2 rounded-2xl border border-stone-200 bg-white px-3 py-2.5 shadow-sm"
       >
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
+        <label className="block w-36 space-y-1">
+          <span className="text-[11px] font-medium text-stone-500">
+            Booking no
+          </span>
+          <input
+            value={bookingNo}
+            onChange={(e) => setBookingNo(e.target.value)}
+            placeholder="BK-0001"
+            className="h-10 w-full rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20"
+          />
+        </label>
+        <label className="block min-w-[12rem] flex-1 space-y-1">
+          <span className="text-[11px] font-medium text-stone-500">Search</span>
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Name, vehicle, driver"
+            className="h-10 w-full rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)] outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20"
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-stone-500">From</span>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="h-10 rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-2 text-sm text-[var(--ink)] outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20"
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-stone-500">To</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className="h-10 rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-2 text-sm text-[var(--ink)] outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20"
+          />
+        </label>
+        <button
+          type="submit"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-teal-800 px-3 text-sm font-semibold text-white hover:bg-teal-900"
+        >
+          <Search size={14} />
+          Search
+        </button>
+        <div className="relative">
           <button
             type="button"
-            onClick={handleRefresh}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-stone-200 px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+            onClick={openFilters}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold transition",
+              activeFilterCount > 0 || panelOpen
+                ? "border-teal-800 bg-teal-50 text-teal-900"
+                : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+            )}
           >
-            <RefreshCw size={14} />
-            Refresh
+            <SlidersHorizontal size={14} />
+            Filters
+            {activeFilterCount > 0 ? (
+              <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-800 px-1.5 text-[11px] font-bold text-white">
+                {activeFilterCount}
+              </span>
+            ) : null}
           </button>
-          <label className="block min-w-0 flex-1 space-y-1.5">
-            <span className="text-xs font-medium text-stone-500">
-              Search booking no
-            </span>
-            <input
-              value={bookingNo}
-              onChange={(e) => setBookingNo(e.target.value)}
-              className="h-10 w-full rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10"
-              placeholder="BK-1001"
-            />
-          </label>
-          <label className="block min-w-0 flex-1 space-y-1.5">
-            <span className="text-xs font-medium text-stone-500">
-              Search text
-            </span>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              className="h-10 w-full rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10"
-              placeholder="Client, guest, vehicle…"
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-stone-500">From</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="h-10 rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10"
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-stone-500">To</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="h-10 rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10"
-            />
-          </label>
-          <button
-            type="submit"
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900"
-          >
-            <Search size={14} />
-            Search
-          </button>
+
+          {panelOpen ? (
+            <>
+              <button
+                type="button"
+                aria-label="Close filters"
+                className="fixed inset-0 z-40 cursor-default"
+                onClick={() => setPanelOpen(false)}
+              />
+              <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-[18.5rem] rounded-xl border border-stone-200 bg-white p-3 shadow-lg">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-sm font-semibold text-stone-900">Filters</p>
+                  <button
+                    type="button"
+                    onClick={() => setPanelOpen(false)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-stone-500 hover:bg-stone-100"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  <FilterRow label="Journey">
+                    {(
+                      [
+                        { value: "all", label: "All" },
+                        { value: "duty", label: "One way" },
+                        { value: "return", label: "Return" },
+                      ] as const
+                    ).map((option) => (
+                      <FilterChip
+                        key={option.value}
+                        label={option.label}
+                        active={draftFilters.journey === option.value}
+                        onClick={() =>
+                          setDraftFilters((prev) => ({
+                            ...prev,
+                            journey: option.value,
+                          }))
+                        }
+                      />
+                    ))}
+                  </FilterRow>
+
+                  <FilterRow label="Cab / coach">
+                    {(
+                      [
+                        { value: "all", label: "All" },
+                        { value: "cab", label: "Cab" },
+                        { value: "coach", label: "Coach" },
+                      ] as const
+                    ).map((option) => (
+                      <FilterChip
+                        key={option.value}
+                        label={option.label}
+                        active={draftFilters.family === option.value}
+                        onClick={() =>
+                          setDraftFilters((prev) => ({
+                            ...prev,
+                            family: option.value,
+                          }))
+                        }
+                      />
+                    ))}
+                  </FilterRow>
+
+                  <FilterRow label="Status">
+                    {(
+                      [
+                        { value: "all", label: "All" },
+                        ...ON_CALL_STATUSES.map((option) => ({
+                          value: option,
+                          label: option,
+                        })),
+                      ] as const
+                    ).map((option) => (
+                      <FilterChip
+                        key={option.value}
+                        label={option.label}
+                        active={draftFilters.status === option.value}
+                        onClick={() =>
+                          setDraftFilters((prev) => ({
+                            ...prev,
+                            status: option.value,
+                          }))
+                        }
+                      />
+                    ))}
+                  </FilterRow>
+                </div>
+
+                <div className="mt-3 flex gap-2 border-t border-stone-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="h-8 flex-1 rounded-lg border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={applyFilters}
+                    className="h-8 flex-1 rounded-lg bg-teal-800 text-xs font-semibold text-white hover:bg-teal-900"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : null}
         </div>
       </form>
 
-      <BookingTable
-        title="Duty chart"
-        rows={dutyRows}
-        onOpen={(row) => router.push(`/backoffice/bookings/on-call/${row.id}`)}
-        onEdit={(row) =>
-          router.push(`/backoffice/bookings/on-call/${row.id}?edit=1`)
-        }
-        onDelete={setPendingDelete}
-      />
-      <BookingTable
-        title="Return chart"
-        rows={returnRows}
-        onOpen={(row) => router.push(`/backoffice/bookings/on-call/${row.id}`)}
-        onEdit={(row) =>
-          router.push(`/backoffice/bookings/on-call/${row.id}?edit=1`)
-        }
-        onDelete={setPendingDelete}
-      />
-
-      {pendingDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-lg">
-            <h3 className="text-lg font-semibold text-stone-900">
-              Delete booking?
-            </h3>
-            <p className="mt-2 text-sm text-stone-600">
-              Remove {pendingDelete.bookingNo || pendingDelete.dsNo}. This cannot
-              be undone.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPendingDelete(null)}
-                className="h-10 rounded-xl border border-stone-200 px-4 text-sm font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={confirmDelete}
-                className="h-10 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
+      {activeFilterCount > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {filters.journey !== "all" ? (
+            <button
+              type="button"
+              onClick={() => removeFilter("journey")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              Journey: {filters.journey === "return" ? "Return" : "One way"}
+              <X size={12} />
+            </button>
+          ) : null}
+          {filters.family !== "all" ? (
+            <button
+              type="button"
+              onClick={() => removeFilter("family")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              {filters.family === "cab" ? "Cab" : "Coach"}
+              <X size={12} />
+            </button>
+          ) : null}
+          {filters.status !== "all" ? (
+            <button
+              type="button"
+              onClick={() => removeFilter("status")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              {filters.status}
+              <X size={12} />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="h-8 px-2 text-xs font-semibold text-teal-800 hover:underline"
+          >
+            Clear all
+          </button>
         </div>
-      )}
+      ) : null}
+
+      <BookingTable
+        rows={listed}
+        onOpen={(row) => router.push(`/backoffice/bookings/on-call/${row.id}`)}
+      />
     </div>
+  );
+}
+
+function FilterRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] font-medium text-stone-500">{label}</p>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function FilterChip({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "h-7 rounded-md border px-2.5 text-xs font-semibold transition",
+        active
+          ? "border-teal-800 bg-teal-800 text-white"
+          : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+      )}
+    >
+      {label}
+    </button>
   );
 }

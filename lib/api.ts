@@ -33,6 +33,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     method: options.method ?? (options.body ? "POST" : "GET"),
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    cache: "no-store",
   });
 
   if (!response.ok) {

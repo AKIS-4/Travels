@@ -7,8 +7,9 @@ import {
   clearAuth,
   getStoredUser,
   getToken,
-  isOwnerRole,
-  isStaffRole,
+  hasBackofficeAccess,
+  isOwnerAccess,
+  normalizeAuthUser,
   setAuth,
   type AuthUser,
 } from "@/lib/auth";
@@ -36,7 +37,7 @@ export default function BackofficeAuthLayout({
       try {
         const me = await apiFetch<AuthUser>("/api/v1/auth/me");
         if (cancelled) return;
-        current = { ...me, role: me.role || "customer" };
+        current = normalizeAuthUser(me);
         setAuth({
           access_token: token,
           token_type: "bearer",
@@ -49,14 +50,15 @@ export default function BackofficeAuthLayout({
         return;
       }
 
-      if (!isStaffRole(current?.role)) {
+      if (!hasBackofficeAccess(current)) {
         router.replace("/dashboard/requests");
         return;
       }
 
       if (
-        pathname.startsWith("/backoffice/settings") &&
-        !isOwnerRole(current?.role)
+        (pathname.startsWith("/backoffice/office-users") ||
+          pathname === "/backoffice/masters/employees/new") &&
+        !isOwnerAccess(current)
       ) {
         router.replace("/backoffice/dashboard");
         return;

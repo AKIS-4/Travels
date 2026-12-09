@@ -14,6 +14,7 @@ import {
   type FinancePayment,
 } from "@/lib/finance";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 type Props = {
   kind: "vendor_payment" | "client_receipt";
   title: string;
@@ -79,9 +80,7 @@ export default function FinanceVoucherListPage({
     });
   }, [fromDate, items, query, status, toDate]);
 
-  const inputClass =
-    "h-10 w-full rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
-
+  
   if (!ready) {
     return (
       <div className="flex justify-center py-20">

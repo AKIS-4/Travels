@@ -6,100 +6,42 @@ export type RegisteredVehicle = {
   owner: string;
   vehicleTypeId: number | null;
   vehicleType: string;
+  vehicleKind: string;
   billingLocation: string;
   engineNumber: string;
   chassisNumber: string;
   permitNumber: string;
-  rcOwner: string;
-  purchaseDate: string;
+  registrationDate: string;
   pucDueDate: string;
   insuranceDueDate: string;
   passingDueDate: string;
   taxDueDate: string;
   permitDueDate: string;
-  servicingKms: string;
 };
 
-export type RegisteredVehicleInput = Omit<RegisteredVehicle, "id">;
+export type RegisteredVehicleInput = Omit<
+  RegisteredVehicle,
+  "id" | "vehicleKind"
+>;
 
-export const EMPTY_REGISTERED_VEHICLE: RegisteredVehicleInput = {
+export type VehicleFormState = RegisteredVehicleInput;
+
+export const EMPTY_REGISTERED_VEHICLE: VehicleFormState = {
   regNumber: "",
-  owner: "Own",
+  owner: "",
   vehicleTypeId: null,
   vehicleType: "",
   billingLocation: "",
   engineNumber: "",
   chassisNumber: "",
   permitNumber: "",
-  rcOwner: "",
-  purchaseDate: "",
+  registrationDate: "",
   pucDueDate: "",
   insuranceDueDate: "",
   passingDueDate: "",
   taxDueDate: "",
   permitDueDate: "",
-  servicingKms: "",
 };
-
-export const SEED_REGISTERED_VEHICLES: RegisteredVehicle[] = [
-  {
-    id: 1,
-    regNumber: "MH12VT7301",
-    owner: "Own",
-    vehicleTypeId: null,
-    vehicleType: "20 Seat Ac Tempo Traveler",
-    billingLocation: "PA",
-    engineNumber: "",
-    chassisNumber: "",
-    permitNumber: "",
-    rcOwner: "Own",
-    purchaseDate: "",
-    pucDueDate: "2026-06-01",
-    insuranceDueDate: "2026-08-15",
-    passingDueDate: "2026-12-01",
-    taxDueDate: "2027-03-31",
-    permitDueDate: "2027-01-15",
-    servicingKms: "45000",
-  },
-  {
-    id: 2,
-    regNumber: "MH12VT7302",
-    owner: "Own",
-    vehicleTypeId: null,
-    vehicleType: "35 Seat Ac Bharat Benz",
-    billingLocation: "PA",
-    engineNumber: "",
-    chassisNumber: "",
-    permitNumber: "",
-    rcOwner: "Own",
-    purchaseDate: "",
-    pucDueDate: "2025-11-01",
-    insuranceDueDate: "2026-04-10",
-    passingDueDate: "2026-09-20",
-    taxDueDate: "2026-12-31",
-    permitDueDate: "2026-10-01",
-    servicingKms: "82000",
-  },
-  {
-    id: 3,
-    regNumber: "MH12VT7303",
-    owner: "Own",
-    vehicleTypeId: null,
-    vehicleType: "Crysta",
-    billingLocation: "PA",
-    engineNumber: "",
-    chassisNumber: "",
-    permitNumber: "",
-    rcOwner: "Own",
-    purchaseDate: "",
-    pucDueDate: "2026-02-01",
-    insuranceDueDate: "2026-05-01",
-    passingDueDate: "2026-07-01",
-    taxDueDate: "2026-11-30",
-    permitDueDate: "2026-08-01",
-    servicingKms: "21000",
-  },
-];
 
 import { ApiError, apiFetch } from "@/lib/api";
 
@@ -124,23 +66,35 @@ function normalizeVehicle(raw: Record<string, unknown>): RegisteredVehicle {
     owner: pickStr(raw, "owner", "owner"),
     vehicleTypeId: pickId(raw, "vehicleTypeId", "vehicle_type_id"),
     vehicleType: pickStr(raw, "vehicleType", "vehicle_type"),
+    vehicleKind: pickStr(raw, "vehicleKind", "vehicle_kind"),
     billingLocation: pickStr(raw, "billingLocation", "billing_location"),
     engineNumber: pickStr(raw, "engineNumber", "engine_number"),
     chassisNumber: pickStr(raw, "chassisNumber", "chassis_number"),
     permitNumber: pickStr(raw, "permitNumber", "permit_number"),
-    rcOwner: pickStr(raw, "rcOwner", "rc_owner"),
-    purchaseDate: pickStr(raw, "purchaseDate", "purchase_date"),
+    registrationDate: pickStr(raw, "registrationDate", "registration_date"),
     pucDueDate: pickStr(raw, "pucDueDate", "puc_due_date"),
     insuranceDueDate: pickStr(raw, "insuranceDueDate", "insurance_due_date"),
     passingDueDate: pickStr(raw, "passingDueDate", "passing_due_date"),
     taxDueDate: pickStr(raw, "taxDueDate", "tax_due_date"),
     permitDueDate: pickStr(raw, "permitDueDate", "permit_due_date"),
-    servicingKms: pickStr(raw, "servicingKms", "servicing_kms"),
   };
 }
 
-export async function loadRegisteredVehicles(): Promise<RegisteredVehicle[]> {
-  const rows = await apiFetch<Record<string, unknown>[]>(BASE);
+export async function loadRegisteredVehicles(opts?: {
+  availableFrom?: string;
+  availableTo?: string;
+  excludeBookingId?: number | null;
+}): Promise<RegisteredVehicle[]> {
+  const params = new URLSearchParams();
+  if (opts?.availableFrom) params.set("availableFrom", opts.availableFrom);
+  if (opts?.availableTo) params.set("availableTo", opts.availableTo);
+  if (opts?.excludeBookingId != null) {
+    params.set("excludeBookingId", String(opts.excludeBookingId));
+  }
+  const qs = params.toString();
+  const rows = await apiFetch<Record<string, unknown>[]>(
+    qs ? `${BASE}?${qs}` : BASE
+  );
   return rows.map(normalizeVehicle);
 }
 
@@ -186,6 +140,14 @@ export async function deleteRegisteredVehicle(id: number): Promise<void> {
   await apiFetch<void>(`${BASE}/${id}`, { method: "DELETE" });
 }
 
+export function toVehicleForm(vehicle: RegisteredVehicle): VehicleFormState {
+  const { id: _id, vehicleKind: _kind, ...input } = vehicle;
+  return {
+    ...EMPTY_REGISTERED_VEHICLE,
+    ...input,
+  };
+}
+
 export function dueStatus(dateValue: string): DueStatus {
   if (!dateValue?.trim()) return "unknown";
   const due = new Date(dateValue);
@@ -215,4 +177,11 @@ export function dueStatusTone(status: DueStatus) {
 
 export function valueOrDash(value: string) {
   return value?.trim() ? value : "—";
+}
+
+/** Last 5 digits only (empty allowed). */
+export function isLastFiveDigits(value: string): boolean {
+  const cleaned = value.trim();
+  if (!cleaned) return true;
+  return /^\d{1,5}$/.test(cleaned);
 }

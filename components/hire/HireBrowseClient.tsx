@@ -1,35 +1,77 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  Bus,
   CalendarDays,
-  Check,
+  Car,
   Clock3,
+  Fuel,
   MapPin,
   Search,
+  Snowflake,
   Users,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import {
+  CAB_FLEET_KINDS,
+  COACH_FLEET_KINDS,
   estimateHireQuote,
   formatStartingFrom,
+  hireDateWindow,
   loadHireFleet,
+  tripNeedsReturnDate,
   type HireFleetVehicle,
   type HireRouteMetrics,
   type HireTripSearch,
 } from "@/lib/hire-fleet";
 
-const TRIP_TYPES = [
-  "One way",
-  "Round trip",
-  "Airport transfer",
-  "Local / hourly",
-  "Outstation",
-] as const;
+export type HireBrowseVariant = "cabs" | "group";
+
+const TRIP_TYPES = ["One way", "Round trip", "Outstation"] as const;
+
+function allowedTripType(raw: string | null) {
+  const value = (raw || "One way").trim();
+  return (TRIP_TYPES as readonly string[]).includes(value) ? value : "One way";
+}
+
+const VARIANT = {
+  cabs: {
+    kinds: CAB_FLEET_KINDS,
+    mode: "cabs",
+    detailPrefix: "/hire",
+    noun: "cab",
+    nouns: "cabs",
+    searchCta: "Explore cabs",
+    fleetError: "Could not load rental vehicles.",
+    idleTitle: "Enter your trip to see vehicle prices",
+    emptyTitle: "No cabs available for these dates",
+    emptyHint:
+      "A type shows only if it has a registered plate that is free on these dates. Add cars under Vehicles, or try other dates.",
+    resultsTitle: "Available cabs",
+    selectLabel: "Select cab",
+    Icon: Car,
+  },
+  group: {
+    kinds: COACH_FLEET_KINDS,
+    mode: "group",
+    detailPrefix: "/hire/group",
+    noun: "coach",
+    nouns: "coaches",
+    searchCta: "Explore coaches",
+    fleetError: "Could not load coaches.",
+    idleTitle: "Enter your trip to see coach prices",
+    emptyTitle: "No coaches available for these dates",
+    emptyHint:
+      "A coach shows only if it has a registered plate that is free on these dates. Add a Bus or Mini bus type under Vehicles, or try other dates.",
+    resultsTitle: "Available coaches",
+    selectLabel: "Select coach",
+    Icon: Bus,
+  },
+} as const;
 
 type RouteEstimateResponse = {
   pickup: string;
@@ -49,10 +91,11 @@ function todayIso() {
 }
 
 function buildDetailHref(
-  slug: string,
+  vehicleTypeId: number,
   trip: HireTripSearch,
   quoteTotal: number,
-  route: HireRouteMetrics | null
+  route: HireRouteMetrics | null,
+  detailPrefix: string
 ) {
   const params = new URLSearchParams({
     pickup: trip.pickup,
@@ -69,15 +112,16 @@ function buildDetailHref(
     if (route.tollSource) params.set("tollSource", route.tollSource);
     if (route.durationText) params.set("duration", route.durationText);
   }
-  return `/hire/${slug}?${params.toString()}`;
+  return `${detailPrefix}/${vehicleTypeId}?${params.toString()}`;
 }
 
 function buildBrowseQuery(
   trip: HireTripSearch,
-  route: HireRouteMetrics | null
+  route: HireRouteMetrics | null,
+  mode: string
 ) {
   const params = new URLSearchParams({
-    mode: "cabs",
+    mode,
     pickup: trip.pickup,
     destination: trip.destination,
     tripType: trip.tripType,
@@ -97,15 +141,18 @@ function buildBrowseQuery(
 
 export default function HireBrowseClient({
   embedded = false,
+  variant = "cabs",
 }: {
   /** When true, parent owns page padding / hero overlap — no second -mt strip. */
   embedded?: boolean;
+  variant?: HireBrowseVariant;
 }) {
+  const copy = VARIANT[variant];
   const router = useRouter();
   const searchParams = useSearchParams();
   const restoredRef = useRef(false);
 
-  const initialTripType = searchParams.get("tripType") || "One way";
+  const initialTripType = allowedTripType(searchParams.get("tripType"));
   const [tripType, setTripType] = useState(initialTripType);
   const [pickup, setPickup] = useState(searchParams.get("pickup") || "");
   const [destination, setDestination] = useState(
@@ -135,15 +182,19 @@ export default function HireBrowseClient({
       setFleetLoading(true);
       setFleetError("");
       try {
-        const rows = await loadHireFleet();
+        const window = searched
+          ? hireDateWindow({ tripType, departureDate, returnDate })
+          : undefined;
+        const rows = await loadHireFleet({
+          kinds: copy.kinds,
+          ...(window ?? {}),
+        });
         if (alive) setFleet(rows);
       } catch (err) {
         if (alive) {
           setFleet([]);
           setFleetError(
-            err instanceof ApiError
-              ? err.message
-              : "Could not load rental vehicles."
+            err instanceof ApiError ? err.message : copy.fleetError
           );
         }
       } finally {
@@ -153,7 +204,7 @@ export default function HireBrowseClient({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [copy.fleetError, copy.kinds, searched, tripType, departureDate, returnDate]);
 
   const trip: HireTripSearch = useMemo(
     () => ({
@@ -167,32 +218,30 @@ export default function HireBrowseClient({
     [departureDate, departureTime, destination, pickup, returnDate, tripType]
   );
 
-  const cabFleet = useMemo(
-    () => fleet.filter((v) => v.category === "Car"),
-    [fleet]
-  );
-
   const results = useMemo(() => {
     if (!searched || !route) return [];
-    return cabFleet
+    return fleet
       .map((vehicle) => ({
         vehicle,
         quote: estimateHireQuote(vehicle, trip, route),
       }))
       .sort((a, b) => a.quote.total - b.quote.total);
-  }, [cabFleet, route, searched, trip]);
+  }, [fleet, route, searched, trip]);
 
   const syncBrowseUrl = useCallback(
     (nextTrip: HireTripSearch, nextRoute: HireRouteMetrics | null) => {
-      const qs = buildBrowseQuery(nextTrip, nextRoute);
-      router.replace(qs ? `/hire?${qs}` : "/hire", { scroll: false });
+      const qs = buildBrowseQuery(nextTrip, nextRoute, copy.mode);
+      router.replace(qs ? `/hire?${qs}` : `/hire?mode=${copy.mode}`, {
+        scroll: false,
+      });
     },
-    [router]
+    [copy.mode, router]
   );
 
   const fetchRoute = useCallback(
     async (nextTrip: HireTripSearch) => {
       setLoading(true);
+      setFleetLoading(true);
       setRouteError("");
       setSearched(false);
       setRoute(null);
@@ -259,7 +308,7 @@ export default function HireBrowseClient({
     }
 
     void fetchRoute({
-      tripType: searchParams.get("tripType") || "One way",
+      tripType: allowedTripType(searchParams.get("tripType")),
       pickup: from,
       destination: to,
       departureDate: searchParams.get("departureDate") || todayIso(),
@@ -276,9 +325,9 @@ export default function HireBrowseClient({
     const next: Record<string, string> = {};
     if (!trip.pickup) next.pickup = "Enter pickup";
     if (!trip.destination) next.destination = "Enter destination";
-    if (!trip.departureDate) next.departureDate = "Select date";
-    if (!trip.departureTime) next.departureTime = "Select time";
-    if (trip.tripType === "Round trip" && !trip.returnDate)
+    if (!trip.departureDate) next.departureDate = "Select pickup date";
+    if (!trip.departureTime) next.departureTime = "Select pickup time";
+    if (tripNeedsReturnDate(trip.tripType) && !trip.returnDate)
       next.returnDate = "Select return date";
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -303,7 +352,10 @@ export default function HireBrowseClient({
               <button
                 key={type}
                 type="button"
-                onClick={() => setTripType(type)}
+                onClick={() => {
+                  setTripType(type);
+                  if (!tripNeedsReturnDate(type)) setReturnDate("");
+                }}
                 className={`shrink-0 rounded-t-lg px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
                   tripType === type
                     ? "bg-white text-emerald-800 shadow-sm"
@@ -318,7 +370,7 @@ export default function HireBrowseClient({
           <div className="flex flex-col gap-3 bg-white px-3 pb-3.5 pt-3 lg:flex-row lg:items-end lg:gap-3.5 lg:px-5 lg:pb-4 lg:pt-3.5">
             <label className="block min-w-0 flex-1">
               <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                From
+                Pickup
               </span>
               <div className="relative">
                 <MapPin
@@ -360,7 +412,7 @@ export default function HireBrowseClient({
 
             <label className="block w-full shrink-0 lg:w-[9.5rem]">
               <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Date
+                Pickup date
               </span>
               <div className="relative">
                 <CalendarDays
@@ -375,11 +427,14 @@ export default function HireBrowseClient({
                   className={`${inputClass} pl-9`}
                 />
               </div>
+              {errors.departureDate && (
+                <p className="mt-1 text-xs text-red-600">{errors.departureDate}</p>
+              )}
             </label>
 
             <label className="block w-full shrink-0 lg:w-[8.5rem]">
               <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Time
+                Pickup time
               </span>
               <div className="relative">
                 <Clock3
@@ -393,12 +448,15 @@ export default function HireBrowseClient({
                   className={`${inputClass} pl-9`}
                 />
               </div>
+              {errors.departureTime && (
+                <p className="mt-1 text-xs text-red-600">{errors.departureTime}</p>
+              )}
             </label>
 
-            {tripType === "Round trip" && (
+            {tripNeedsReturnDate(tripType) && (
               <label className="block w-full shrink-0 lg:w-[9.5rem]">
                 <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Return
+                  Return date
                 </span>
                 <input
                   type="date"
@@ -420,7 +478,7 @@ export default function HireBrowseClient({
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60"
               >
                 <Search size={15} />
-                {loading ? "Calculating…" : "Explore cabs"}
+                {loading ? "Calculating…" : copy.searchCta}
               </button>
             </div>
           </div>
@@ -451,29 +509,28 @@ export default function HireBrowseClient({
         ) : !searched ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 px-6 py-16 text-center">
             <p className="text-base font-semibold text-slate-800">
-              Enter your trip to see vehicle prices
+              {copy.idleTitle}
             </p>
             <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
-              We’ll estimate distance and tolls via Google Routes, then show
-              inclusive fares for {cabFleet.length} cab
-              {cabFleet.length === 1 ? "" : "s"} from your fleet.
+              We’ll estimate distance and duration, then show fares for{" "}
+              {fleet.length} {fleet.length === 1 ? copy.noun : copy.nouns} in
+              the fleet.
             </p>
           </div>
         ) : results.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 px-6 py-16 text-center">
             <p className="text-base font-semibold text-slate-800">
-              No vehicles published yet
+              {copy.emptyTitle}
             </p>
             <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
-              Enable “List on /hire” on vehicle types in backoffice to show them
-              here.
+              {copy.emptyHint}
             </p>
           </div>
         ) : (
           <>
             <div className="mb-5">
               <h2 className="text-xl font-semibold text-slate-900">
-                Available cabs
+                {copy.resultsTitle}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 {trip.pickup} → {trip.destination}
@@ -490,20 +547,18 @@ export default function HireBrowseClient({
             <div className="space-y-4">
               {results.map(({ vehicle, quote }) => (
                 <Link
-                  key={vehicle.slug}
-                  href={buildDetailHref(vehicle.slug, trip, quote.total, route)}
-                  className="group grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-teal-700/30 hover:shadow-md sm:grid-cols-[200px_minmax(0,1fr)_180px]"
+                  key={vehicle.id}
+                  href={buildDetailHref(
+                    vehicle.id,
+                    trip,
+                    quote.total,
+                    route,
+                    copy.detailPrefix
+                  )}
+                  className="group grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-teal-700/30 hover:shadow-md sm:grid-cols-[140px_minmax(0,1fr)_200px]"
                 >
-                  <div className="relative aspect-[16/10] bg-slate-200 sm:aspect-auto sm:min-h-[140px]">
-                    {vehicle.image ? (
-                      <Image
-                        src={vehicle.image}
-                        alt={vehicle.imageAlt}
-                        fill
-                        sizes="200px"
-                        className="object-cover"
-                      />
-                    ) : null}
+                  <div className="flex aspect-[16/10] items-center justify-center bg-slate-100 text-slate-400 sm:aspect-auto sm:min-h-[140px]">
+                    <copy.Icon size={36} strokeWidth={1.5} />
                   </div>
 
                   <div className="p-4 sm:p-5">
@@ -512,56 +567,53 @@ export default function HireBrowseClient({
                         {vehicle.name}
                       </h3>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                        {vehicle.category}
+                        {vehicle.kind}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {vehicle.tagline}
-                    </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
                         <Users size={12} />
                         {vehicle.seats} seats
                       </span>
-                      <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
-                        {vehicle.luggage}
-                      </span>
-                      {vehicle.ac && (
-                        <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                      {vehicle.ac ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                          <Snowflake size={12} />
                           AC
                         </span>
+                      ) : (
+                        <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                          Non-AC
+                        </span>
                       )}
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                        <Fuel size={12} />
+                        {vehicle.fuel}
+                      </span>
                     </div>
-                    <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-                      {vehicle.highlights.slice(0, 3).map((item) => (
-                        <li
-                          key={item}
-                          className="inline-flex items-center gap-1 text-xs text-slate-600"
-                        >
-                          <Check size={12} className="text-teal-700" />
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
+                    {route ? (
+                      <p className="mt-3 text-xs text-slate-500">
+                        ~{quote.estimatedKm} km
+                        {quote.durationText ? ` · ${quote.durationText}` : ""}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="flex flex-col justify-between border-t border-slate-100 bg-slate-50/80 p-4 sm:border-l sm:border-t-0 sm:p-5">
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                        Estimated fare
+                        Calculated now
                       </p>
                       <p className="mt-1 text-2xl font-semibold text-slate-900">
                         {quote.total > 0
                           ? `₹ ${formatStartingFrom(quote.total)}`
-                          : "Rate on request"}
+                          : "On request"}
                       </p>
                       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                        Incl. toll ₹ {formatStartingFrom(quote.tollEstimate)}
-                        {quote.nightCharge > 0 ? " · night" : ""}
+                        Distance, duration and toll only. Other charges later.
                       </p>
                     </div>
                     <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-teal-800 group-hover:gap-1.5">
-                      What’s included
+                      {copy.selectLabel}
                       <ArrowRight size={15} />
                     </span>
                   </div>

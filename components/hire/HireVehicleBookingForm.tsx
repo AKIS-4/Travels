@@ -7,11 +7,16 @@ import { CheckCircle2, Send } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { getToken } from "@/lib/auth";
 import {
+  FARE_EXCLUDED_LATER,
+  FARE_INCLUDED,
   formatStartingFrom,
+  isCoachKind,
+  tripNeedsReturnDate,
   type HireFleetVehicle,
   type HireQuoteBreakdown,
   type HireTripSearch,
 } from "@/lib/hire-fleet";
+import { fieldInputClass } from "@/lib/form-field-classes";
 
 type FormState = {
   pickup: string;
@@ -46,6 +51,7 @@ export default function HireVehicleBookingForm({
 }: Props) {
   const router = useRouter();
   const tripType = tripDefaults?.tripType || "One way";
+  const needsReturn = tripNeedsReturnDate(tripType);
   const total = quotedTotal ?? quote?.total ?? vehicle.startingFrom;
 
   const [form, setForm] = useState<FormState>({
@@ -63,14 +69,21 @@ export default function HireVehicleBookingForm({
     departureDate: tripDefaults?.departureDate || "",
     departureTime: tripDefaults?.departureTime || "",
     returnDate: tripDefaults?.returnDate || "",
-    passengers: String(Math.min(vehicle.seats, 2)),
+    passengers: String(
+      isCoachKind(vehicle.kind)
+        ? Math.max(vehicle.seats, 1)
+        : Math.min(vehicle.seats, 2) || 1
+    ),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submittedId, setSubmittedId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
-  const nextPath = `/hire/${vehicle.slug}`;
+  const nextPath =
+    isCoachKind(vehicle.kind)
+      ? `/hire/group/${vehicle.id}`
+      : `/hire/${vehicle.id}`;
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -87,14 +100,24 @@ export default function HireVehicleBookingForm({
     const next: Record<string, string> = {};
     if (!form.pickup.trim()) next.pickup = "Enter pick-up address.";
     if (!form.destination.trim()) next.destination = "Enter drop-off address.";
-    if (!form.departureDate) next.departureDate = "Select from date.";
-    if (!form.returnDate) next.returnDate = "Select till date.";
+    if (!form.departureDate) next.departureDate = "Select pickup date.";
+    if (needsReturn && !form.returnDate)
+      next.returnDate = "Select return date.";
     if (
       form.departureDate &&
       form.returnDate &&
       form.returnDate < form.departureDate
     ) {
-      next.returnDate = "Till date must be on or after from date.";
+      next.returnDate = "Return date must be on or after pickup date.";
+    }
+    const passengers = Number(form.passengers);
+    if (
+      !form.passengers ||
+      !Number.isInteger(passengers) ||
+      passengers < 1 ||
+      passengers > vehicle.seats
+    ) {
+      next.passengers = `Enter passengers (1–${vehicle.seats}).`;
     }
     if (!form.departureTime) next.departureTime = "Select pickup time.";
     if (!form.name.trim()) next.name = "Enter your name.";
@@ -127,15 +150,13 @@ export default function HireVehicleBookingForm({
         method: "POST",
         body: {
           vehicle_type_id: vehicle.id,
-          vehicle: vehicle.name,
-          vehicle_variant: vehicle.variant,
           trip_type: tripType,
           passengers: Number(form.passengers) || 1,
           pickup: form.pickup.trim(),
           destination: form.destination.trim(),
           departure_date: form.departureDate,
           departure_time: form.departureTime,
-          return_date: form.returnDate || null,
+          return_date: needsReturn && form.returnDate ? form.returnDate : null,
           name: form.name.trim(),
           phone: form.phone.trim(),
           email: form.email.trim(),
@@ -164,8 +185,7 @@ export default function HireVehicleBookingForm({
     }
   }
 
-  const inputClass =
-    "h-12 w-full rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-3.5 text-sm text-[var(--ink)] outline-none transition placeholder:text-stone-400 hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20";
+  const inputClass = fieldInputClass;
   const labelClass = "mb-1.5 block text-sm font-semibold text-stone-700";
 
   if (submittedId !== null) {
@@ -241,9 +261,13 @@ export default function HireVehicleBookingForm({
               </label>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div
+              className={`grid gap-5 sm:grid-cols-2 ${
+                needsReturn ? "lg:grid-cols-4" : "lg:grid-cols-3"
+              }`}
+            >
               <label className="block">
-                <span className={labelClass}>From date</span>
+                <span className={labelClass}>Pickup date</span>
                 <input
                   type="date"
                   min={today}
@@ -256,20 +280,22 @@ export default function HireVehicleBookingForm({
                   <p className="mt-1 text-xs text-red-600">{errors.departureDate}</p>
                 )}
               </label>
-              <label className="block">
-                <span className={labelClass}>Till date</span>
-                <input
-                  type="date"
-                  min={form.departureDate || today}
-                  value={form.returnDate}
-                  onChange={(e) => update("returnDate", e.target.value)}
-                  className={inputClass}
-                  aria-invalid={Boolean(errors.returnDate)}
-                />
-                {errors.returnDate && (
-                  <p className="mt-1 text-xs text-red-600">{errors.returnDate}</p>
-                )}
-              </label>
+              {needsReturn && (
+                <label className="block">
+                  <span className={labelClass}>Return date</span>
+                  <input
+                    type="date"
+                    min={form.departureDate || today}
+                    value={form.returnDate}
+                    onChange={(e) => update("returnDate", e.target.value)}
+                    className={inputClass}
+                    aria-invalid={Boolean(errors.returnDate)}
+                  />
+                  {errors.returnDate && (
+                    <p className="mt-1 text-xs text-red-600">{errors.returnDate}</p>
+                  )}
+                </label>
+              )}
               <label className="block">
                 <span className={labelClass}>Pickup time</span>
                 <input
@@ -281,6 +307,21 @@ export default function HireVehicleBookingForm({
                 />
                 {errors.departureTime && (
                   <p className="mt-1 text-xs text-red-600">{errors.departureTime}</p>
+                )}
+              </label>
+              <label className="block">
+                <span className={labelClass}>Passengers</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={vehicle.seats}
+                  value={form.passengers}
+                  onChange={(e) => update("passengers", e.target.value)}
+                  className={inputClass}
+                  aria-invalid={Boolean(errors.passengers)}
+                />
+                {errors.passengers && (
+                  <p className="mt-1 text-xs text-red-600">{errors.passengers}</p>
                 )}
               </label>
             </div>
@@ -392,6 +433,16 @@ export default function HireVehicleBookingForm({
               <label className="flex items-start gap-2.5 text-sm text-stone-700">
                 <input
                   type="checkbox"
+                  checked={form.usePickupBilling}
+                  onChange={(e) => update("usePickupBilling", e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+                />
+                Use pickup location as billing address
+              </label>
+
+              <label className="flex items-start gap-2.5 text-sm text-stone-700">
+                <input
+                  type="checkbox"
                   checked={form.agreePolicy}
                   onChange={(e) => update("agreePolicy", e.target.checked)}
                   className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
@@ -404,16 +455,6 @@ export default function HireVehicleBookingForm({
               {errors.agreePolicy && (
                 <p className="text-xs text-red-600">{errors.agreePolicy}</p>
               )}
-
-              <label className="flex items-start gap-2.5 text-sm text-stone-700">
-                <input
-                  type="checkbox"
-                  checked={form.usePickupBilling}
-                  onChange={(e) => update("usePickupBilling", e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
-                />
-                Use pickup location as billing address
-              </label>
             </div>
 
             {submitError && (
@@ -425,17 +466,36 @@ export default function HireVehicleBookingForm({
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
             <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
-              Costing summary
+              Calculated now
             </p>
             <p className="mt-1 font-display text-3xl font-semibold text-[var(--ink)]">
               {total > 0 ? `₹ ${formatStartingFrom(total)}` : "On request"}
             </p>
-            <p className="mt-1 text-xs text-stone-500">
-              {quote?.estimatedKm
-                ? `~${quote.estimatedKm} km · ${tripType}`
-                : tripType}{" "}
-              · inclusive estimate
+            <p className="mt-1 text-xs leading-relaxed text-stone-500">
+              Distance, duration and related fare only. Parking, extra km,
+              waiting and permits are added later if they apply.
             </p>
+
+            {(quote?.estimatedKm || quote?.durationText) && (
+              <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
+                <div className="rounded-lg border border-stone-100 bg-stone-50 px-2.5 py-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                    Distance
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-[var(--ink)]">
+                    ~{quote.estimatedKm} km
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-stone-100 bg-stone-50 px-2.5 py-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                    Duration
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-[var(--ink)]">
+                    {quote.durationText || "—"}
+                  </dd>
+                </div>
+              </dl>
+            )}
 
             <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/80 p-3.5">
               <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">
@@ -455,7 +515,9 @@ export default function HireVehicleBookingForm({
                     </div>
                   ))}
                   <div className="flex items-center justify-between gap-3 border-t border-stone-200 pt-2">
-                    <dt className="font-semibold text-[var(--ink)]">Total</dt>
+                    <dt className="font-semibold text-[var(--ink)]">
+                      Calculated now
+                    </dt>
                     <dd className="font-bold text-[var(--ink)]">
                       ₹ {formatStartingFrom(total)}
                     </dd>
@@ -463,13 +525,26 @@ export default function HireVehicleBookingForm({
                 </dl>
               ) : (
                 <p className="mt-2 text-sm text-stone-500">
-                  Explore cabs first to see toll, distance and night estimates.
+                  Search a route first to see distance, duration and fare.
                 </p>
               )}
-              <p className="mt-3 text-[11px] leading-relaxed text-amber-800/90">
-                These are estimates only (distance, tolls, fuel in package, night
-                charges). Final fare is confirmed by our desk on WhatsApp.
-              </p>
+            </div>
+
+            <div className="mt-4 space-y-3 text-[11px] leading-relaxed">
+              <div>
+                <p className="font-semibold uppercase tracking-wide text-stone-500">
+                  Included
+                </p>
+                <p className="mt-1 text-stone-600">{FARE_INCLUDED.join(" · ")}</p>
+              </div>
+              <div>
+                <p className="font-semibold uppercase tracking-wide text-stone-500">
+                  Added later if they apply
+                </p>
+                <p className="mt-1 text-stone-600">
+                  {FARE_EXCLUDED_LATER.join(" · ")}
+                </p>
+              </div>
             </div>
 
             <button
@@ -485,7 +560,7 @@ export default function HireVehicleBookingForm({
                   : "Submit request"}
             </button>
             <p className="mt-2 text-center text-[11px] text-stone-500">
-              No payment now — our desk confirms on WhatsApp.
+              No payment now — desk confirms the final fare on WhatsApp.
             </p>
           </div>
         </aside>

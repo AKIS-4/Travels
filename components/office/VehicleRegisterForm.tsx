@@ -1,94 +1,137 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import MasterFkSelect from "@/components/office/MasterFkSelect";
-import { loadVehicleTypes } from "@/lib/vehicle-types";
+import { loadVehicleTypes, type VehicleType } from "@/lib/vehicle-types";
 import {
   valueOrDash,
-  type RegisteredVehicleInput,
+  type VehicleFormState,
 } from "@/lib/vehicle-register";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 type Props = {
-  value: RegisteredVehicleInput;
+  value: VehicleFormState;
   mode: "view" | "edit" | "create";
-  onChange?: (next: RegisteredVehicleInput) => void;
+  onChange?: (next: VehicleFormState) => void;
 };
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
-const TEXT_FIELDS: {
-  key: keyof RegisteredVehicleInput;
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+      <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    </section>
+  );
+}
+
+function TextField({
+  label,
+  hint,
+  children,
+}: {
   label: string;
-  type?: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-xs font-medium text-stone-500">
+        {label}
+        {hint ? (
+          <span className="ml-1 font-normal text-stone-400">({hint})</span>
+        ) : null}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+const DOC_FIELDS: {
+  key: "engineNumber" | "chassisNumber" | "permitNumber";
+  label: string;
+  hint?: string;
+  maxLength?: number;
 }[] = [
-  { key: "regNumber", label: "Vehicle register number" },
-  { key: "owner", label: "Owner" },
-  { key: "billingLocation", label: "Billing location" },
-  { key: "engineNumber", label: "Engine number" },
-  { key: "chassisNumber", label: "Chassis number" },
+  {
+    key: "engineNumber",
+    label: "Engine number",
+    hint: "Last 5 digits",
+    maxLength: 5,
+  },
+  {
+    key: "chassisNumber",
+    label: "Chassis number",
+    hint: "Last 5 digits",
+    maxLength: 5,
+  },
   { key: "permitNumber", label: "Permit number" },
-  { key: "rcOwner", label: "RC owner" },
-  { key: "purchaseDate", label: "Purchase date", type: "date" },
-  { key: "pucDueDate", label: "PUC due date", type: "date" },
-  { key: "insuranceDueDate", label: "Insurance due date", type: "date" },
-  { key: "passingDueDate", label: "Passing due date", type: "date" },
-  { key: "taxDueDate", label: "Tax due date", type: "date" },
-  { key: "permitDueDate", label: "Permit due date", type: "date" },
-  { key: "servicingKms", label: "Servicing kms" },
+];
+
+const DATE_FIELDS: {
+  key:
+    | "registrationDate"
+    | "insuranceDueDate"
+    | "pucDueDate"
+    | "permitDueDate"
+    | "passingDueDate"
+    | "taxDueDate";
+  label: string;
+}[] = [
+  { key: "registrationDate", label: "Registration date" },
+  { key: "insuranceDueDate", label: "Insurance due date" },
+  { key: "pucDueDate", label: "PUC due date" },
+  { key: "permitDueDate", label: "Permit due date" },
+  { key: "passingDueDate", label: "Fitness / passing due date" },
+  { key: "taxDueDate", label: "Tax due date" },
 ];
 
 export default function VehicleRegisterForm({ value, mode, onChange }: Props) {
   const editing = mode === "edit" || mode === "create";
-  const [vehicleTypes, setVehicleTypes] = useState<
-    { id: number; label: string }[]
-  >([]);
-  const [mastersLoading, setMastersLoading] = useState(false);
+  const [types, setTypes] = useState<VehicleType[]>([]);
 
   useEffect(() => {
     if (!editing) return;
-    let alive = true;
-    (async () => {
-      setMastersLoading(true);
-      try {
-        const types = await loadVehicleTypes();
-        if (!alive) return;
-        setVehicleTypes(types.map((row) => ({ id: row.id, label: row.make })));
-      } catch {
-        if (alive) setVehicleTypes([]);
-      } finally {
-        if (alive) setMastersLoading(false);
-      }
-    })();
+    let cancelled = false;
+    loadVehicleTypes()
+      .then((rows) => {
+        if (!cancelled) setTypes(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setTypes([]);
+      });
     return () => {
-      alive = false;
+      cancelled = true;
     };
   }, [editing]);
 
   if (!editing) {
+    const rows = [
+      { label: "Register number", value: value.regNumber },
+      { label: "Owner", value: value.owner },
+      { label: "Billing location", value: value.billingLocation },
+      { label: "Vehicle type", value: value.vehicleType },
+      ...DOC_FIELDS.map((field) => ({
+        label: field.label,
+        value: value[field.key],
+      })),
+      ...DATE_FIELDS.map((field) => ({
+        label: field.label,
+        value: value[field.key],
+      })),
+    ];
+
     return (
-      <dl className="grid gap-x-8 divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6 sm:divide-y-0">
-        {[
-          { label: "Vehicle register number", value: value.regNumber },
-          { label: "Owner", value: value.owner },
-          { label: "Vehicle type", value: value.vehicleType },
-          { label: "Billing location", value: value.billingLocation },
-          ...TEXT_FIELDS.filter(
-            (field) =>
-              field.key !== "regNumber" &&
-              field.key !== "owner" &&
-              field.key !== "billingLocation"
-          ).map((field) => ({
-            label: field.label,
-            value: String(value[field.key] ?? ""),
-          })),
-        ].map((field) => (
-          <div
-            key={field.label}
-            className="grid gap-1 border-b border-stone-100 py-3 last:border-0 sm:border-0"
-          >
+      <dl className="grid gap-x-8 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
+        {rows.map((field) => (
+          <div key={field.label} className="border-b border-stone-100 py-3">
             <dt className="text-xs font-medium text-stone-500">{field.label}</dt>
-            <dd className="text-sm font-medium text-stone-900">
+            <dd className="mt-1 text-sm font-medium text-stone-900">
               {valueOrDash(field.value)}
             </dd>
           </div>
@@ -98,65 +141,96 @@ export default function VehicleRegisterForm({ value, mode, onChange }: Props) {
   }
 
   return (
-    <div className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4 sm:p-6">
-      <label className="block space-y-1.5">
-        <span className="text-xs font-medium text-stone-500">
-          Vehicle register number
-        </span>
-        <input
-          required
-          className={inputClass}
-          value={value.regNumber}
-          onChange={(e) => onChange?.({ ...value, regNumber: e.target.value })}
-          placeholder="Vehicle register number"
-        />
-      </label>
-      <label className="block space-y-1.5">
-        <span className="text-xs font-medium text-stone-500">Owner</span>
-        <input
-          className={inputClass}
-          value={value.owner}
-          onChange={(e) => onChange?.({ ...value, owner: e.target.value })}
-          placeholder="Owner"
-        />
-      </label>
-      <MasterFkSelect
-        label="Vehicle type"
-        valueId={value.vehicleTypeId}
-        valueLabel={value.vehicleType}
-        options={vehicleTypes}
-        loading={mastersLoading}
-        emptyLabel="Select vehicle type"
-        onChange={(id, label) =>
-          onChange?.({
-            ...value,
-            vehicleTypeId: id,
-            vehicleType: label,
-          })
-        }
-      />
-      {TEXT_FIELDS.filter(
-        (field) => field.key !== "regNumber" && field.key !== "owner"
-      ).map((field) => (
-        <label key={field.key} className="block space-y-1.5">
-          <span className="text-xs font-medium text-stone-500">
-            {field.label}
-          </span>
+    <div className="space-y-4">
+      <Section title="Vehicle">
+        <TextField label="Register number">
           <input
-            type={field.type || "text"}
+            required
             className={inputClass}
-            value={String(value[field.key] ?? "")}
-            onChange={(e) =>
-              onChange?.({ ...value, [field.key]: e.target.value })
-            }
-            placeholder={
-              field.key === "billingLocation"
-                ? "Client billing location"
-                : field.label
-            }
+            value={value.regNumber}
+            onChange={(e) => onChange?.({ ...value, regNumber: e.target.value })}
+            placeholder="MH12AB1234"
           />
-        </label>
-      ))}
+        </TextField>
+        <TextField label="Owner">
+          <input
+            className={inputClass}
+            value={value.owner}
+            onChange={(e) => onChange?.({ ...value, owner: e.target.value })}
+            placeholder="Owner name"
+          />
+        </TextField>
+        <TextField label="Billing location">
+          <input
+            className={inputClass}
+            value={value.billingLocation}
+            onChange={(e) =>
+              onChange?.({ ...value, billingLocation: e.target.value })
+            }
+            placeholder="Client billing location"
+          />
+        </TextField>
+      </Section>
+
+      <Section title="Type">
+        <TextField label="Vehicle type">
+          <select
+            required
+            className={inputClass}
+            value={value.vehicleTypeId ?? ""}
+            onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : null;
+              const type = types.find((row) => row.id === id);
+              onChange?.({
+                ...value,
+                vehicleTypeId: id,
+                vehicleType: type?.make ?? "",
+              });
+            }}
+          >
+            <option value="">Select vehicle type</option>
+            {types.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.make} · {type.kind} · {type.seatingCapacity} seats ·{" "}
+                {type.ac ? "AC" : "Non AC"}
+              </option>
+            ))}
+          </select>
+        </TextField>
+      </Section>
+
+      <Section title="Documents">
+        {DOC_FIELDS.map((field) => (
+          <TextField key={field.key} label={field.label} hint={field.hint}>
+            <input
+              inputMode={field.maxLength ? "numeric" : undefined}
+              maxLength={field.maxLength}
+              className={inputClass}
+              value={value[field.key]}
+              onChange={(e) => {
+                const next = field.maxLength
+                  ? e.target.value.replace(/\D/g, "").slice(0, field.maxLength)
+                  : e.target.value;
+                onChange?.({ ...value, [field.key]: next });
+              }}
+              placeholder={field.hint || field.label}
+            />
+          </TextField>
+        ))}
+      </Section>
+
+      <Section title="Dates">
+        {DATE_FIELDS.map((field) => (
+          <TextField key={field.key} label={field.label}>
+            <input
+              type="date"
+              className={inputClass}
+              value={value[field.key]}
+              onChange={(e) => onChange?.({ ...value, [field.key]: e.target.value })}
+            />
+          </TextField>
+        ))}
+      </Section>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { ApiError, apiFetch } from "@/lib/api";
 
-export type VehicleKind = "Car" | "SUV" | "Van" | "Bus" | "Tempo";
+export type VehicleKind = "Car" | "SUV" | "Van" | "Bus" | "Mini bus";
 export type FuelType = "Petrol" | "Diesel" | "CNG" | "Electric";
+export type VehicleFamily = "cab" | "coach";
 
 export type VehicleType = {
   id: number;
@@ -9,26 +10,36 @@ export type VehicleType = {
   kind: VehicleKind;
   ac: boolean;
   fuel: FuelType;
-  mileage: number;
   seatingCapacity: number;
-  slug: string | null;
-  listOnHire: boolean;
 };
 
 export type VehicleTypeInput = Omit<VehicleType, "id">;
 
-export const VEHICLE_KINDS: VehicleKind[] = ["Car", "SUV", "Van", "Bus", "Tempo"];
+export const CAB_KINDS: VehicleKind[] = ["Car", "SUV", "Van"];
+export const COACH_KINDS: VehicleKind[] = ["Bus", "Mini bus"];
+export const VEHICLE_KINDS: VehicleKind[] = [...CAB_KINDS, ...COACH_KINDS];
+
+export function isCoachKind(kind: string) {
+  return (COACH_KINDS as readonly string[]).includes(kind);
+}
+
+export function isCabKind(kind: string) {
+  return (CAB_KINDS as readonly string[]).includes(kind);
+}
+
+export function vehicleFamilyOf(kind: string): VehicleFamily | null {
+  if (isCoachKind(kind)) return "coach";
+  if (isCabKind(kind)) return "cab";
+  return null;
+}
 export const FUEL_TYPES: FuelType[] = ["Petrol", "Diesel", "CNG", "Electric"];
 
 export const EMPTY_VEHICLE_TYPE: VehicleTypeInput = {
   make: "",
   kind: "Car",
-  ac: true,
-  fuel: "Diesel",
-  mileage: 0,
-  seatingCapacity: 4,
-  slug: "",
-  listOnHire: false,
+  ac: false,
+  fuel: "Petrol",
+  seatingCapacity: 0,
 };
 
 const BASE = "/api/v1/office/vehicle-types";

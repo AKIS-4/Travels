@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { IndianRupee, Plus } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { deskStatusLabel, deskStatusStyle } from "@/lib/backoffice";
 
 type ForexRequest = {
   id: number;
@@ -81,11 +82,18 @@ export default function DashboardForexPage() {
             className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
           >
             <div>
-              <p className="font-bold text-slate-900">
-                #{item.id} · {item.from_currency} → {item.to_currency}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-bold text-slate-900">
+                  #{item.id} · {item.from_currency} → {item.to_currency}
+                </p>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${deskStatusStyle(item.status)}`}
+                >
+                  {deskStatusLabel(item.status)}
+                </span>
+              </div>
               <p className="text-sm text-slate-500">
-                {item.amount} {item.from_currency} · {item.purpose} · {item.status}
+                {item.amount} {item.from_currency} · {item.purpose}
               </p>
             </div>
             <p className="text-xs text-slate-400">

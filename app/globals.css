@@ -43,3 +43,26 @@
     @apply bg-stone-300 rounded-full;
   }
 }
+
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #6d8f97 #0f1f24;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: #0f1f24;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: #6d8f97;
+  border: 2px solid #0f1f24;
+  border-radius: 999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: #5e8088;
+}

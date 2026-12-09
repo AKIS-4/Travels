@@ -5,8 +5,8 @@ export type Employee = {
   name: string;
   role: EmployeeRole;
   mobile: string;
+  email: string;
   address: string;
-  education: string;
   employer: string;
   licenseNumber: string;
   licenseExpDate: string;
@@ -22,9 +22,9 @@ export const EMPLOYEE_ROLES: EmployeeRole[] = ["DRIVER", "STAFF"];
 export const EMPTY_EMPLOYEE: EmployeeInput = {
   name: "",
   role: "DRIVER",
-  mobile: "000000",
+  mobile: "",
+  email: "",
   address: "",
-  education: "",
   employer: "",
   licenseNumber: "",
   licenseExpDate: "",
@@ -39,8 +39,8 @@ export const SEED_EMPLOYEES: Employee[] = [
     name: "ABBAS SHAIK",
     role: "DRIVER",
     mobile: "9000000087",
+    email: "",
     address: "Pune",
-    education: "",
     employer: "Own",
     licenseNumber: "",
     licenseExpDate: "",
@@ -53,8 +53,8 @@ export const SEED_EMPLOYEES: Employee[] = [
     name: "ABHIJEET RAMPURE",
     role: "DRIVER",
     mobile: "9000000086",
+    email: "",
     address: "Pune",
-    education: "",
     employer: "Own",
     licenseNumber: "",
     licenseExpDate: "",
@@ -67,8 +67,8 @@ export const SEED_EMPLOYEES: Employee[] = [
     name: "AJAY MORE",
     role: "DRIVER",
     mobile: "9000000015",
+    email: "",
     address: "Pune",
-    education: "",
     employer: "",
     licenseNumber: "",
     licenseExpDate: "",
@@ -99,21 +99,6 @@ export async function getEmployeeById(
 
 export async function createEmployee(input: EmployeeInput): Promise<Employee> {
   return apiFetch<Employee>(BASE, { method: "POST", body: input });
-}
-
-export async function updateEmployee(
-  id: number,
-  input: EmployeeInput
-): Promise<Employee | null> {
-  try {
-    return await apiFetch<Employee>(`${BASE}/${id}`, {
-      method: "PUT",
-      body: input,
-    });
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return null;
-    throw err;
-  }
 }
 
 export async function deleteEmployee(id: number): Promise<void> {

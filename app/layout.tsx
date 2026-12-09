@@ -20,7 +20,7 @@ const body = Source_Sans_3({
 export const metadata: Metadata = {
   title: "Anand Travels — Bibwewadi, Pune",
   description:
-    "Car hire, tickets, Veena World tours, forex and cargo from our Bibwewadi desk. Request online, confirm on WhatsApp.",
+    "Car hire, tickets, Veena World tours and forex from our Bibwewadi desk. Request online, confirm on WhatsApp.",
 };
 
 export default function RootLayout({

@@ -7,6 +7,7 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  ClipboardList,
   ChevronDown,
   ChevronLeft,
   Circle,
@@ -20,43 +21,82 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getStoredUser, isOwnerRole } from "@/lib/auth";
+import { getStoredUser, isOwnerAccess } from "@/lib/auth";
 
 type NavSectionId =
-  | "desk"
+  | "enquiries"
   | "masters"
   | "bookings"
   | "billings"
   | "finance"
   | "mis";
 
+/** Temporary deploy flags: green = production-safe, yellow = in progress, red = not ready. */
+type ReadyFlag = true | "yellow" | false;
+
 type MasterNavItem = {
   label: string;
   href: string;
+  ready?: ReadyFlag;
 };
 
-const deskNav: MasterNavItem[] = [
-  { label: "Inbox", href: "/backoffice/dashboard" },
-  { label: "Tickets", href: "/backoffice/tickets" },
-  { label: "Rentals", href: "/backoffice/rentals" },
-  { label: "Forex", href: "/backoffice/forex" },
-  { label: "Import/Export", href: "/backoffice/import-export" },
-  { label: "Veena World Tours", href: "/backoffice/tours" },
+function readyTone(ready: ReadyFlag | undefined): ReadyFlag {
+  if (ready === true) return true;
+  if (ready === "yellow") return "yellow";
+  return false;
+}
+
+function sectionReadyFlag(items: MasterNavItem[]): ReadyFlag {
+  if (items.length === 0) return false;
+  const tones = items.map((item) => readyTone(item.ready));
+  if (tones.every((t) => t === true)) return true;
+  if (tones.every((t) => t === "yellow")) return "yellow";
+  if (tones.some((t) => t === false)) return false;
+  return "yellow";
+}
+
+function ReadyMark({ ready }: { ready: ReadyFlag | undefined }) {
+  const tone = readyTone(ready);
+  return (
+    <span
+      title={
+        tone === true
+          ? "Production ready"
+          : tone === "yellow"
+            ? "In progress"
+            : "Not ready"
+      }
+      className={cn(
+        "ml-auto h-2 w-2 shrink-0 rounded-full",
+        tone === true
+          ? "bg-emerald-400"
+          : tone === "yellow"
+            ? "bg-amber-400"
+            : "bg-rose-500"
+      )}
+    />
+  );
+}
+
+const enquiriesNav: MasterNavItem[] = [
+  { label: "Tickets", href: "/backoffice/enquiries/tickets", ready: true },
+  { label: "Forex", href: "/backoffice/enquiries/forex", ready: true },
+  { label: "Veena World Tours", href: "/backoffice/enquiries/tours", ready: true },
 ];
 
 const mastersNav: MasterNavItem[] = [
-  { label: "Client rates", href: "/backoffice/rate-master" },
-  { label: "Company profile", href: "/backoffice/company-profile" },
-  { label: "Employees", href: "/backoffice/employees" },
-  { label: "Ledgers", href: "/backoffice/ledgers" },
-  { label: "Package types", href: "/backoffice/package-types" },
-  { label: "Staff logins", href: "/backoffice/office-users" },
-  { label: "Vehicle types", href: "/backoffice/vehicle-types" },
-  { label: "Vehicles", href: "/backoffice/vehicle-register" },
+  { label: "Company profile", href: "/backoffice/masters/company-profile", ready: true },
+  { label: "Employees", href: "/backoffice/masters/employees", ready: true },
+  { label: "Ledgers", href: "/backoffice/masters/ledgers", ready: true },
+  { label: "Package types", href: "/backoffice/masters/package-types", ready: true },
+  { label: "Client rates", href: "/backoffice/masters/rate-master", ready: true },
+  { label: "Vehicles", href: "/backoffice/masters/vehicles", ready: true },
 ];
 
 const bookingsNav: MasterNavItem[] = [
-  { label: "On Call", href: "/backoffice/bookings/on-call" },
+  { label: "Cab enquiries", href: "/backoffice/bookings/cabs", ready: true },
+  { label: "Group enquiries", href: "/backoffice/bookings/group", ready: true },
+  { label: "On Call", href: "/backoffice/bookings/on-call", ready: true },
 ];
 
 const billingsNav: MasterNavItem[] = [
@@ -76,7 +116,7 @@ const misNav: MasterNavItem[] = [
 ];
 
 const sectionHrefs: Record<NavSectionId, string[]> = {
-  desk: [...deskNav.map((item) => item.href), "/backoffice/leads"],
+  enquiries: enquiriesNav.map((item) => item.href),
   masters: mastersNav.map((item) => item.href),
   bookings: bookingsNav.map((item) => item.href),
   billings: billingsNav.map((item) => item.href),
@@ -85,20 +125,17 @@ const sectionHrefs: Record<NavSectionId, string[]> = {
 };
 
 function sectionFromPath(pathname: string): NavSectionId | null {
-  const match = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
-
   const order: NavSectionId[] = [
-    "desk",
+    "enquiries",
     "masters",
     "bookings",
     "billings",
     "finance",
     "mis",
   ];
-
   for (const id of order) {
-    if (sectionHrefs[id].some(match)) return id;
+    const prefix = `/backoffice/${id}`;
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) return id;
   }
   return null;
 }
@@ -111,11 +148,20 @@ export default function OfficeLayout({
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [openSection, setOpenSection] = useState<NavSectionId | null>("desk");
+  const [openSection, setOpenSection] = useState<NavSectionId | null>(null);
   const user = getStoredUser();
-  const showOwner = isOwnerRole(user?.role);
+  const showOwner = isOwnerAccess(user);
 
   function isActive(href: string) {
+    if (href === "/backoffice/dashboard") {
+      return pathname === "/backoffice/dashboard";
+    }
+    if (href === "/backoffice/masters/vehicles") {
+      return (
+        pathname.startsWith("/backoffice/masters/vehicles") ||
+        pathname.startsWith("/backoffice/masters/vehicle-types")
+      );
+    }
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
@@ -141,6 +187,7 @@ export default function OfficeLayout({
   }) {
     const open = openSection === id;
     const sectionActive = sectionHrefs[id].some((href) => isActive(href));
+    const sectionReady = sectionReadyFlag(items);
 
     return (
       <div className="mt-0.5">
@@ -161,6 +208,7 @@ export default function OfficeLayout({
             )}
           />
           <span className="flex-1 text-left">{label}</span>
+          <ReadyMark ready={sectionReady} />
           <ChevronDown
             size={14}
             className={cn(
@@ -188,7 +236,7 @@ export default function OfficeLayout({
                     className={cn(
                       "flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
                       activeItem
-                        ? "bg-teal-500 font-semibold text-slate-950 shadow-sm shadow-teal-900/30"
+                        ? "bg-white/10 font-semibold text-white"
                         : "text-slate-400 hover:bg-white/5 hover:text-slate-100"
                     )}
                   >
@@ -196,11 +244,12 @@ export default function OfficeLayout({
                       size={6}
                       className={
                         activeItem
-                          ? "fill-slate-950 text-slate-950"
+                          ? "fill-teal-300 text-teal-300"
                           : "text-slate-600"
                       }
                     />
-                    {item.label}
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    <ReadyMark ready={item.ready} />
                   </Link>
                 );
               })}
@@ -213,13 +262,37 @@ export default function OfficeLayout({
 
   const navLinks = (
     <nav
-      className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-3 pt-5"
+      className="sidebar-scroll flex flex-1 flex-col gap-0.5 overflow-y-scroll px-2.5 pb-3 pt-5"
       aria-label="Backoffice"
     >
       <p className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
         Operations
       </p>
-      <NavGroup id="desk" label="Desk" icon={LayoutDashboard} items={deskNav} />
+      <Link
+        href="/backoffice/dashboard"
+        onClick={() => setMobileDrawerOpen(false)}
+        className={cn(
+          "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-semibold tracking-wide transition-colors",
+          isActive("/backoffice/dashboard")
+            ? "bg-teal-500/15 text-teal-50"
+            : "text-slate-300 hover:bg-white/5 hover:text-white"
+        )}
+      >
+        <LayoutDashboard
+          size={15}
+          className={
+            isActive("/backoffice/dashboard") ? "text-teal-300" : "text-slate-400"
+          }
+        />
+        <span className="min-w-0 flex-1 truncate">Dashboard</span>
+        <ReadyMark ready={true} />
+      </Link>
+      <NavGroup
+        id="enquiries"
+        label="Enquiries"
+        icon={ClipboardList}
+        items={enquiriesNav}
+      />
 
       <p className="mb-1.5 mt-4 px-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
         Anand office
@@ -250,30 +323,45 @@ export default function OfficeLayout({
   const sidebarInner = (
     <div className="flex h-full w-60 flex-col bg-[#0f1f24]">
       {navLinks}
-      {showOwner && (
-        <div className="border-t border-white/10 px-2.5 py-2">
+      <div className="border-t border-white/10 px-2.5 py-2">
+        {showOwner && (
           <Link
-            href="/backoffice/settings"
+            href="/backoffice/office-users"
             onClick={() => setMobileDrawerOpen(false)}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-semibold tracking-wide transition-colors",
-              isActive("/backoffice/settings")
-                ? "bg-teal-500 text-slate-950"
+              isActive("/backoffice/office-users")
+                ? "bg-white/10 text-white"
                 : "text-slate-300 hover:bg-white/5 hover:text-white"
             )}
           >
-            <Settings
-              size={15}
-              className={
-                isActive("/backoffice/settings")
-                  ? "text-slate-950"
-                  : "text-slate-400"
-              }
-            />
-            Settings
+            <span className="min-w-0 flex-1 truncate">Backoffice access</span>
+            <ReadyMark ready={true} />
           </Link>
-        </div>
-      )}
+        )}
+        <Link
+          href="/backoffice/settings"
+          onClick={() => setMobileDrawerOpen(false)}
+          className={cn(
+            "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-semibold tracking-wide transition-colors",
+            showOwner && "mt-1",
+            isActive("/backoffice/settings")
+              ? "bg-white/10 text-white"
+              : "text-slate-300 hover:bg-white/5 hover:text-white"
+          )}
+        >
+          <Settings
+            size={15}
+            className={
+              isActive("/backoffice/settings")
+                ? "text-teal-300"
+                : "text-slate-400"
+            }
+          />
+          <span className="min-w-0 flex-1 truncate">Settings</span>
+          <ReadyMark ready={true} />
+        </Link>
+      </div>
       <div className="border-t border-white/10 px-4 py-3">
         <p className="truncate text-xs font-semibold text-slate-200">
           {user?.name ?? "Staff"}
@@ -286,8 +374,8 @@ export default function OfficeLayout({
   );
 
   return (
-    <div className="min-h-screen bg-[#eef2f1] text-stone-900">
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 shadow-[0_1px_0_rgba(15,23,42,0.04)] backdrop-blur-xl">
+    <div className="flex h-screen flex-col overflow-hidden bg-[#eef2f1] text-stone-900">
+      <header className="z-40 shrink-0 border-b border-slate-200/80 bg-white/90 shadow-[0_1px_0_rgba(15,23,42,0.04)] backdrop-blur-xl">
         <div className="flex h-14 items-center gap-3 px-3 sm:px-5">
           <div className="flex shrink-0 items-center gap-2">
             <button
@@ -334,7 +422,7 @@ export default function OfficeLayout({
               <input
                 type="search"
                 placeholder="Search bookings, ledgers, bills…"
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-10 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-teal-700/35 focus:bg-white focus:ring-2 focus:ring-teal-800/10"
+                className="h-10 w-full rounded-xl border-2 border-stone-300 bg-[var(--paper)] pl-10 pr-4 text-sm text-[var(--ink)] outline-none transition placeholder:text-stone-400 hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20"
               />
             </label>
           </div>
@@ -356,7 +444,7 @@ export default function OfficeLayout({
                   {user?.name ?? "Staff"}
                 </p>
                 <p className="text-[10px] font-medium capitalize text-slate-500">
-                  {user?.role ?? "staff"}
+                  {user?.backofficeLevel ?? "staff"}
                 </p>
               </div>
             </div>
@@ -364,10 +452,10 @@ export default function OfficeLayout({
         </div>
       </header>
 
-      <div className="flex">
+      <div className="flex min-h-0 flex-1">
         <aside
           className={cn(
-            "sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 overflow-hidden shadow-[4px_0_24px_rgba(15,31,36,0.08)] transition-[width] duration-200 ease-out lg:block",
+            "hidden h-full shrink-0 overflow-hidden shadow-[4px_0_24px_rgba(15,31,36,0.08)] transition-[width] duration-200 ease-out lg:block",
             drawerOpen ? "w-60" : "w-0"
           )}
         >
@@ -398,7 +486,7 @@ export default function OfficeLayout({
           </div>
         )}
 
-        <main className="min-w-0 flex-1 px-4 py-5 sm:px-5 lg:px-6 lg:py-6">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-5 lg:px-6 lg:py-6">
           {children}
         </main>
       </div>

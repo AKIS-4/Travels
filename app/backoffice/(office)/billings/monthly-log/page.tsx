@@ -98,7 +98,7 @@ export default function MonthlyLogListPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search log sheets…"
-              className="h-10 w-full rounded-xl border border-stone-200 pl-9 pr-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10"
+              className="h-10 w-full rounded-xl border-2 border-stone-300 bg-[var(--paper)] pl-9 pr-3 text-sm text-[var(--ink)] outline-none transition placeholder:text-stone-400 hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20"
             />
           </div>
         </div>

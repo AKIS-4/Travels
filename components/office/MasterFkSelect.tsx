@@ -1,5 +1,7 @@
 "use client";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
+
 type Option = {
   id: number;
   label: string;
@@ -15,11 +17,10 @@ type Props = {
   allowEmpty?: boolean;
   emptyLabel?: string;
   className?: string;
+  disabled?: boolean;
   onChange: (id: number | null, label: string) => void;
 };
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 outline-none transition focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
 export default function MasterFkSelect({
   label,
@@ -31,6 +32,7 @@ export default function MasterFkSelect({
   allowEmpty = true,
   emptyLabel = "Select…",
   className,
+  disabled = false,
   onChange,
 }: Props) {
   const matched =
@@ -50,7 +52,7 @@ export default function MasterFkSelect({
       <select
         required={required}
         className={inputClass}
-        disabled={loading}
+        disabled={loading || disabled}
         value={selectValue}
         onChange={(e) => {
           const raw = e.target.value;

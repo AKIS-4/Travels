@@ -10,6 +10,7 @@ import {
   getMultiDutyInvoiceById,
   type MultiDutyInvoice,
 } from "@/lib/billings";
+import { formatDutyWhen } from "@/lib/on-call-bookings";
 
 export default function MultiDutyInvoiceDetailPage() {
   const params = useParams<{ id: string }>();
@@ -147,8 +148,7 @@ export default function MultiDutyInvoiceDetailPage() {
             <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
               <tr>
                 <th className="px-4 py-3 font-semibold">Bk No</th>
-                <th className="px-4 py-3 font-semibold">Client</th>
-                <th className="px-4 py-3 font-semibold">Guest</th>
+                <th className="px-4 py-3 font-semibold">Customer</th>
                 <th className="px-4 py-3 font-semibold">Date</th>
                 <th className="px-4 py-3 font-semibold">Trip</th>
                 <th className="px-4 py-3 text-right font-semibold">Amount</th>
@@ -158,7 +158,7 @@ export default function MultiDutyInvoiceDetailPage() {
               {item.lines.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={5}
                     className="px-4 py-10 text-center text-stone-500"
                   >
                     No duties linked.
@@ -174,8 +174,9 @@ export default function MultiDutyInvoiceDetailPage() {
                       {line.bookingNo || "—"}
                     </td>
                     <td className="px-4 py-3">{line.client || "—"}</td>
-                    <td className="px-4 py-3">{line.guest || "—"}</td>
-                    <td className="px-4 py-3">{line.dateTime || "—"}</td>
+                    <td className="px-4 py-3">
+                      {formatDutyWhen(line.dutyDate, line.reportingTime) || "—"}
+                    </td>
                     <td className="px-4 py-3">{line.trip || "—"}</td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">
                       ₹ {line.amount || "0"}

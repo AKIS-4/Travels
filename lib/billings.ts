@@ -4,8 +4,8 @@ export type MultiDutyRow = {
   id: number;
   bookingNo: string;
   client: string;
-  guest: string;
-  dateTime: string;
+  dutyDate: string;
+  reportingTime: string;
   trip: string;
   vehType: string;
   amount: number;
@@ -16,8 +16,8 @@ export type MultiDutyInvoiceLine = {
   officeBookingId: number;
   bookingNo: string;
   client: string;
-  guest: string;
-  dateTime: string;
+  dutyDate: string;
+  reportingTime: string;
   trip: string;
   vehType: string;
   amount: number;
@@ -109,7 +109,7 @@ export const EMPTY_LOG_SHEET: LogSheetInput = {
   logSheetNo: "",
   startDate: "",
   endDate: "",
-  companyName: "WALK IN CUSTOMER",
+  companyName: "",
   bookedBy: "",
   userName: "",
   vehicleType: "",
@@ -118,10 +118,10 @@ export const EMPTY_LOG_SHEET: LogSheetInput = {
   vehicleRegNo: "",
   serviceAddress: "",
   totalKms: 0,
-  maxPackageKm: 80,
+  maxPackageKm: 0,
   extraBillingKms: 0,
   totalHrs: 0,
-  maxPackageHr: 8,
+  maxPackageHr: 0,
   fixCharges: 0,
   extraCharges: 0,
   exKmCharges: 0,

@@ -5,8 +5,8 @@ const styles: Record<LeadType, string> = {
   ticket: "bg-slate-100 text-slate-700",
   rental: "bg-teal-50 text-teal-800",
   forex: "bg-emerald-50 text-emerald-800",
-  import_export: "bg-orange-50 text-orange-800",
   tour: "bg-indigo-50 text-indigo-800",
+  group: "bg-amber-50 text-amber-800",
 };
 
 export default function TypeBadge({ type }: { type: LeadType }) {

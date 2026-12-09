@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Map, Plus } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { deskStatusLabel, deskStatusStyle } from "@/lib/backoffice";
 
 type TourRequest = {
   id: number;
-  tour_title: string;
+  destination: string;
   departure_city: string;
   preferred_date: string | null;
   number_of_days: number;
@@ -84,14 +85,21 @@ export default function DashboardToursPage() {
             className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
           >
             <div>
-              <p className="font-bold text-slate-900">
-                #{item.id} · {item.tour_title}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-bold text-slate-900">
+                  #{item.id} · {item.destination}
+                </p>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${deskStatusStyle(item.status)}`}
+                >
+                  {deskStatusLabel(item.status)}
+                </span>
+              </div>
               <p className="text-sm text-slate-500">
                 {item.departure_city ? `${item.departure_city} → ` : ""}
                 {item.trip_type} · {item.travelers} travelers
                 {item.preferred_date ? ` · ${item.preferred_date}` : ""}
-                {` · ${item.number_of_days} days`} · {item.status}
+                {` · ${item.number_of_days} days`}
               </p>
             </div>
             <p className="text-xs text-slate-400">

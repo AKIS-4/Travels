@@ -22,7 +22,6 @@ export type Ledger = {
   address: string;
   telephones: string;
   email: string;
-  website: string;
   contacts: [LedgerContact, LedgerContact];
   type: LedgerType;
   billingLocation: string;
@@ -64,7 +63,6 @@ export const EMPTY_LEDGER_INPUT: LedgerInput = {
   address: "",
   telephones: "",
   email: "",
-  website: "",
   contacts: [
     { slot: 1, name: "", email: "", phone: "" },
     { slot: 2, name: "", email: "", phone: "" },
@@ -160,7 +158,6 @@ function normalizeLedger(raw: Record<string, unknown>): Ledger {
     address: pickStr(raw, "address", "address"),
     telephones: pickStr(raw, "telephones", "telephones"),
     email: pickStr(raw, "email", "email"),
-    website: pickStr(raw, "website", "website"),
     contacts: normalizeContacts(raw),
     type: pickStr(raw, "type", "type") as LedgerType,
     billingLocation: pickStr(raw, "billingLocation", "billing_location"),

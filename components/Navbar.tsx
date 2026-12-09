@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogIn, LogOut, Menu, User, UserPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isStaffRole } from "@/lib/auth";
+import { hasBackofficeAccess } from "@/lib/auth";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 const navLinks = [
@@ -13,7 +13,6 @@ const navLinks = [
   { label: "Veena World Tours", href: "/tours" },
   { label: "Rentals", href: "/hire" },
   { label: "Forex", href: "/forex" },
-  { label: "Import/Export", href: "/import-export" },
 ];
 
 function initials(name: string) {
@@ -159,7 +158,7 @@ export default function Navbar() {
                       <User size={15} />
                       Profile
                     </Link>
-                    {isStaffRole(user.role) && (
+                    {hasBackofficeAccess(user) && (
                       <Link
                         href="/backoffice/dashboard"
                         role="menuitem"
@@ -247,7 +246,7 @@ export default function Navbar() {
                 >
                   <User size={14} /> Profile
                 </Link>
-                {isStaffRole(user.role) && (
+                {hasBackofficeAccess(user) && (
                   <Link
                     href="/backoffice/dashboard"
                     onClick={() => setMenuOpen(false)}

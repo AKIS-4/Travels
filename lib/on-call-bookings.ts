@@ -2,11 +2,9 @@ import { ApiError, apiFetch } from "@/lib/api";
 
 export type OnCallBooking = {
   id: number;
-  dsNo: string;
   bookingNo: string;
-  dateTime: string;
+  vehicleKind: string;
   client: string;
-  guest: string;
   guestPhone: string;
   reporting: string;
   trip: string;
@@ -24,12 +22,10 @@ export type OnCallBooking = {
   driverPhone: string;
   driverAdvance: number;
   status: string;
-  location: string;
   chart: "duty" | "return";
   dutyDate: string;
   closingDate: string;
   reportingTime: string;
-  startTime: string;
   booker: string;
   reference: string;
   dropAddress: string;
@@ -38,7 +34,6 @@ export type OnCallBooking = {
   maxKm: number;
   maxHr: number;
   amount: number;
-  debitCreditTo: string;
   paymentMode: string;
   garageStartKms: number;
   startKms: number;
@@ -51,6 +46,7 @@ export type OnCallBooking = {
   closeDutyDate: string;
   toll: number;
   parking: number;
+  dieselExpense: number;
   ledgerId: number | null;
   registeredVehicleId: number | null;
   employeeId: number | null;
@@ -59,11 +55,9 @@ export type OnCallBooking = {
 export type OnCallBookingInput = Omit<OnCallBooking, "id">;
 
 export const EMPTY_ON_CALL_BOOKING: OnCallBookingInput = {
-  dsNo: "",
   bookingNo: "",
-  dateTime: "",
+  vehicleKind: "",
   client: "",
-  guest: "",
   guestPhone: "",
   reporting: "",
   trip: "",
@@ -80,13 +74,11 @@ export const EMPTY_ON_CALL_BOOKING: OnCallBookingInput = {
   driver: "",
   driverPhone: "",
   driverAdvance: 0,
-  status: "Open",
-  location: "",
+  status: "Booked",
   chart: "duty",
   dutyDate: "",
   closingDate: "",
   reportingTime: "",
-  startTime: "",
   booker: "",
   reference: "",
   dropAddress: "",
@@ -95,7 +87,6 @@ export const EMPTY_ON_CALL_BOOKING: OnCallBookingInput = {
   maxKm: 0,
   maxHr: 0,
   amount: 0,
-  debitCreditTo: "",
   paymentMode: "",
   garageStartKms: 0,
   startKms: 0,
@@ -108,37 +99,17 @@ export const EMPTY_ON_CALL_BOOKING: OnCallBookingInput = {
   closeDutyDate: "",
   toll: 0,
   parking: 0,
+  dieselExpense: 0,
   ledgerId: null,
   registeredVehicleId: null,
   employeeId: null,
 };
 
-export type BookingPaymentKind = "advance" | "driver_pay";
+/** On Call: Booked → Closed | Cancelled */
+export const ON_CALL_STATUSES = ["Booked", "Closed", "Cancelled"] as const;
 
-export type BookingPayment = {
-  id: number;
-  officeBookingId: number;
-  kind: BookingPaymentKind;
-  ledgerId: number | null;
-  ledgerName: string;
-  creditDebitTo: string;
-  amount: number;
-};
-
-export type BookingPaymentInput = {
-  kind: BookingPaymentKind;
-  ledgerId: number | null;
-  ledgerName: string;
-  creditDebitTo: string;
-  amount: number;
-};
-
-export const BOOKING_STATUSES = [
-  "Open",
-  "Closed",
-  "Cancelled",
-  "Success",
-] as const;
+/** Aligns with hire enquiry trip types, stored on `trip`. */
+export const BOOKING_TRIP_TYPES = ["One way", "Round trip", "Outstation"] as const;
 
 /** Dummy print slip image until real PDF/print is wired. */
 export const BOOKING_PRINT_DUMMY_URL =
@@ -186,20 +157,14 @@ export function toInputTime(value: string): string {
 
 function normalizeBooking(raw: Record<string, unknown>): OnCallBooking {
   const chartRaw = pickStr(raw, "chart", "chart");
-  const dateTime = pickStr(raw, "dateTime", "date_time");
-  const dutyDate =
-    pickStr(raw, "dutyDate", "duty_date") || toInputDate(dateTime);
-  const reportingTime =
-    pickStr(raw, "reportingTime", "reporting_time") ||
-    toInputTime(dateTime.includes("-") ? dateTime.split("-").slice(1).join("-") : "");
+  const dutyDate = pickStr(raw, "dutyDate", "duty_date");
+  const reportingTime = pickStr(raw, "reportingTime", "reporting_time");
 
   return {
     id: Number(raw.id),
-    dsNo: pickStr(raw, "dsNo", "ds_no"),
     bookingNo: pickStr(raw, "bookingNo", "booking_no"),
-    dateTime,
+    vehicleKind: pickStr(raw, "vehicleKind", "vehicle_kind"),
     client: pickStr(raw, "client", "client"),
-    guest: pickStr(raw, "guest", "guest"),
     guestPhone: pickStr(raw, "guestPhone", "guest_phone"),
     reporting: pickStr(raw, "reporting", "reporting"),
     trip: pickStr(raw, "trip", "trip"),
@@ -217,12 +182,10 @@ function normalizeBooking(raw: Record<string, unknown>): OnCallBooking {
     driverPhone: pickStr(raw, "driverPhone", "driver_phone"),
     driverAdvance: pickNum(raw, "driverAdvance", "driver_advance"),
     status: pickStr(raw, "status", "status"),
-    location: pickStr(raw, "location", "location"),
     chart: chartRaw === "return" ? "return" : "duty",
     dutyDate,
-    closingDate: pickStr(raw, "closingDate", "closing_date") || dutyDate,
+    closingDate: pickStr(raw, "closingDate", "closing_date"),
     reportingTime,
-    startTime: pickStr(raw, "startTime", "start_time"),
     booker: pickStr(raw, "booker", "booker"),
     reference: pickStr(raw, "reference", "reference"),
     dropAddress: pickStr(raw, "dropAddress", "drop_address"),
@@ -231,7 +194,6 @@ function normalizeBooking(raw: Record<string, unknown>): OnCallBooking {
     maxKm: pickNum(raw, "maxKm", "max_km"),
     maxHr: pickNum(raw, "maxHr", "max_hr"),
     amount: pickNum(raw, "amount", "amount"),
-    debitCreditTo: pickStr(raw, "debitCreditTo", "debit_credit_to"),
     paymentMode: pickStr(raw, "paymentMode", "payment_mode"),
     garageStartKms: pickNum(raw, "garageStartKms", "garage_start_kms"),
     startKms: pickNum(raw, "startKms", "start_kms"),
@@ -244,6 +206,7 @@ function normalizeBooking(raw: Record<string, unknown>): OnCallBooking {
     closeDutyDate: pickStr(raw, "closeDutyDate", "close_duty_date"),
     toll: pickNum(raw, "toll", "toll"),
     parking: pickNum(raw, "parking", "parking"),
+    dieselExpense: pickNum(raw, "dieselExpense", "diesel_expense"),
     ledgerId: pickId(raw, "ledgerId", "ledger_id"),
     registeredVehicleId: pickId(
       raw,
@@ -304,62 +267,6 @@ export async function deleteOnCallBooking(id: number): Promise<void> {
   await apiFetch<void>(`${BASE}/${id}`, { method: "DELETE" });
 }
 
-function normalizePayment(raw: Record<string, unknown>): BookingPayment {
-  const kindRaw = pickStr(raw, "kind", "kind");
-  return {
-    id: Number(raw.id),
-    officeBookingId: Number(
-      raw.officeBookingId ?? raw.office_booking_id ?? 0
-    ),
-    kind: kindRaw === "driver_pay" ? "driver_pay" : "advance",
-    ledgerId: pickId(raw, "ledgerId", "ledger_id"),
-    ledgerName: pickStr(raw, "ledgerName", "ledger_name"),
-    creditDebitTo: pickStr(raw, "creditDebitTo", "credit_debit_to"),
-    amount: pickNum(raw, "amount", "amount"),
-  };
-}
-
-export async function loadBookingPayments(
-  bookingId: number
-): Promise<BookingPayment[]> {
-  const rows = await apiFetch<Record<string, unknown>[]>(
-    `${BASE}/${bookingId}/payments`
-  );
-  return rows.map(normalizePayment);
-}
-
-export async function createBookingPayment(
-  bookingId: number,
-  input: BookingPaymentInput
-): Promise<BookingPayment> {
-  const row = await apiFetch<Record<string, unknown>>(
-    `${BASE}/${bookingId}/payments`,
-    { method: "POST", body: input }
-  );
-  return normalizePayment(row);
-}
-
-export async function updateBookingPayment(
-  bookingId: number,
-  paymentId: number,
-  input: BookingPaymentInput
-): Promise<BookingPayment> {
-  const row = await apiFetch<Record<string, unknown>>(
-    `${BASE}/${bookingId}/payments/${paymentId}`,
-    { method: "PUT", body: input }
-  );
-  return normalizePayment(row);
-}
-
-export async function deleteBookingPayment(
-  bookingId: number,
-  paymentId: number
-): Promise<void> {
-  await apiFetch<void>(`${BASE}/${bookingId}/payments/${paymentId}`, {
-    method: "DELETE",
-  });
-}
-
 export function parseChartDate(value: string): Date | null {
   const raw = (value || "").trim();
   if (!raw) return null;
@@ -411,14 +318,12 @@ export function filterOnCallBookings(
     if (text) {
       const haystack = [
         item.client,
-        item.guest,
         item.guestPhone,
         item.reporting,
         item.trip,
         item.vehiclePackage,
         item.vehNo,
         item.driver,
-        item.location,
         item.status,
       ]
         .join(" ")
@@ -426,7 +331,7 @@ export function filterOnCallBookings(
       if (!haystack.includes(text)) return false;
     }
     if (from || to) {
-      const date = parseChartDate(item.dateTime) || parseChartDate(item.dutyDate);
+      const date = parseChartDate(item.dutyDate);
       if (!date) return false;
       if (from && date < from) return false;
       if (to && date > to) return false;
@@ -444,4 +349,34 @@ export function valueOrDash(value: string | number | null | undefined) {
   if (value == null) return "—";
   const text = String(value).trim();
   return text ? text : "—";
+}
+
+export function formatDutyWhen(dutyDate: string, reportingTime: string) {
+  const date = (dutyDate || "").trim();
+  const time = (reportingTime || "").trim();
+  if (date && time) return `${date} · ${time}`;
+  return date || time || "";
+}
+
+export function validateOnCallBooking(input: OnCallBookingInput): string | null {
+  if (!input.dutyDate.trim()) return "Date is required.";
+  if (!input.reportingTime.trim()) return "Time is required.";
+  if (input.chart === "return" && !input.closingDate.trim()) {
+    return "Return date is required for a return journey.";
+  }
+  if (!input.client.trim() && input.ledgerId == null) {
+    return "Enter a name or pick a ledger.";
+  }
+  if (!input.reporting.trim()) return "Pickup is required.";
+  if (input.vehicleTypeId == null) return "Vehicle type is required.";
+  if (input.registeredVehicleId == null) {
+    return "Select a vehicle.";
+  }
+  if (input.employeeId == null) {
+    return "Select a driver.";
+  }
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    return "Bill amount is required.";
+  }
+  return null;
 }

@@ -11,17 +11,16 @@ import {
   loadMultiDutyRows,
   type MultiDutyRow,
 } from "@/lib/billings";
+import { formatDutyWhen } from "@/lib/on-call-bookings";
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 export default function NewMultiDutyInvoicePage() {
   const router = useRouter();
   const [billNo, setBillNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
   const [partyName, setPartyName] = useState("");
   const [client, setClient] = useState("");
-  const [guest, setGuest] = useState("");
   const [duties, setDuties] = useState<MultiDutyRow[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
   const [searched, setSearched] = useState(false);
@@ -44,7 +43,6 @@ export default function NewMultiDutyInvoicePage() {
     try {
       const rows = await loadMultiDutyRows({
         client,
-        guest,
         unbilledOnly: true,
       });
       setDuties(rows);
@@ -125,21 +123,12 @@ export default function NewMultiDutyInvoicePage() {
         </h3>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
           <label className="block min-w-0 flex-1 space-y-1.5">
-            <span className="text-xs font-medium text-stone-500">Client</span>
+            <span className="text-xs font-medium text-stone-500">Customer</span>
             <input
               className={inputClass}
               value={client}
               onChange={(e) => setClient(e.target.value)}
-              placeholder="Filter by client"
-            />
-          </label>
-          <label className="block min-w-0 flex-1 space-y-1.5">
-            <span className="text-xs font-medium text-stone-500">Guest</span>
-            <input
-              className={inputClass}
-              value={guest}
-              onChange={(e) => setGuest(e.target.value)}
-              placeholder="Filter by guest"
+              placeholder="Filter by customer"
             />
           </label>
           <button
@@ -166,8 +155,7 @@ export default function NewMultiDutyInvoicePage() {
               <tr>
                 <th className="px-3 py-3 font-semibold">Select</th>
                 <th className="px-3 py-3 font-semibold">Bk No</th>
-                <th className="px-3 py-3 font-semibold">Client</th>
-                <th className="px-3 py-3 font-semibold">Guest</th>
+                <th className="px-3 py-3 font-semibold">Customer</th>
                 <th className="px-3 py-3 font-semibold">Date</th>
                 <th className="px-3 py-3 font-semibold">Trip</th>
                 <th className="px-3 py-3 font-semibold">Status</th>
@@ -178,7 +166,7 @@ export default function NewMultiDutyInvoicePage() {
               {!searched ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={7}
                     className="px-4 py-12 text-center text-stone-500"
                   >
                     Search to load unbilled duties.
@@ -187,7 +175,7 @@ export default function NewMultiDutyInvoicePage() {
               ) : duties.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={7}
                     className="px-4 py-12 text-center text-stone-500"
                   >
                     No unbilled duties match.
@@ -222,8 +210,9 @@ export default function NewMultiDutyInvoicePage() {
                         {row.bookingNo || "—"}
                       </td>
                       <td className="px-3 py-2.5">{row.client || "—"}</td>
-                      <td className="px-3 py-2.5">{row.guest || "—"}</td>
-                      <td className="px-3 py-2.5">{row.dateTime || "—"}</td>
+                      <td className="px-3 py-2.5">
+                        {formatDutyWhen(row.dutyDate, row.reportingTime) || "—"}
+                      </td>
                       <td className="px-3 py-2.5">{row.trip || "—"}</td>
                       <td className="px-3 py-2.5">{row.status || "—"}</td>
                       <td className="px-3 py-2.5 text-right font-semibold tabular-nums">

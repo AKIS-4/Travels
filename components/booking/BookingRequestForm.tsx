@@ -19,6 +19,11 @@ import {
 import { apiFetch, ApiError } from "@/lib/api";
 import { getToken } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import {
+  fieldInputIconClass,
+  fieldSelectClass,
+  fieldTextareaClass,
+} from "@/lib/form-field-classes";
 
 type Mode = "train" | "bus";
 
@@ -216,12 +221,9 @@ export default function BookingRequestForm() {
     }
   }
 
-  const inputClass =
-    "w-full h-12 rounded-xl border-2 border-stone-300 bg-[var(--paper)] pl-10 pr-3.5 text-sm text-[var(--ink)] placeholder:text-stone-400 outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20";
-  const selectClass =
-    "w-full h-12 rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-3.5 text-sm text-[var(--ink)] outline-none transition hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20";
-  const textareaClass =
-    "w-full resize-y rounded-xl border-2 border-stone-300 bg-[var(--paper)] px-3.5 py-3 text-sm text-[var(--ink)] outline-none transition placeholder:text-stone-400 hover:border-stone-400 focus:border-[var(--brand)] focus:bg-white focus:ring-2 focus:ring-[var(--brand)]/20";
+  const inputClass = fieldInputIconClass;
+  const selectClass = fieldSelectClass;
+  const textareaClass = fieldTextareaClass;
   const labelClass = "mb-2 block text-sm font-semibold text-stone-700";
 
   if (submittedId !== null) {

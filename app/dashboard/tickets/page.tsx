@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BusFront, Plus, Ticket, TrainFront } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { deskStatusLabel, deskStatusStyle } from "@/lib/backoffice";
 
 type TicketRequest = {
   id: number;
@@ -16,14 +17,6 @@ type TicketRequest = {
   status: string;
   created_at: string;
 };
-
-function statusStyles(status: string) {
-  if (status === "pending") return "bg-amber-50 text-amber-800 border-amber-200";
-  if (status === "confirmed") return "bg-emerald-50 text-emerald-800 border-emerald-200";
-  if (status === "cancelled" || status === "failed")
-    return "bg-slate-100 text-slate-600 border-slate-200";
-  return "bg-sky-50 text-sky-800 border-sky-200";
-}
 
 export default function DashboardTicketsPage() {
   const [requests, setRequests] = useState<TicketRequest[]>([]);
@@ -123,9 +116,9 @@ export default function DashboardTicketsPage() {
                         {req.mode} · #{req.id}
                       </span>
                       <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${statusStyles(req.status)}`}
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${deskStatusStyle(req.status)}`}
                       >
-                        {req.status}
+                        {deskStatusLabel(req.status)}
                       </span>
                     </div>
                     <p className="text-sm text-slate-700">

@@ -9,6 +9,7 @@ import {
 } from "@/lib/finance";
 import { loadOnCallBookings } from "@/lib/on-call-bookings";
 
+import { fieldInputClass as inputClass } from "@/lib/form-field-classes";
 type Input = Omit<Expense, "id">;
 
 type Props = {
@@ -17,8 +18,6 @@ type Props = {
   onChange?: (next: Input) => void;
 };
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
 const TEXT_FIELDS: {
   key: keyof Input;
@@ -42,12 +41,10 @@ const TEXT_FIELDS: {
 function bookingLabel(row: {
   id: number;
   bookingNo: string;
-  dsNo: string;
   client: string;
-  guest: string;
 }) {
-  const no = row.bookingNo || row.dsNo || `#${row.id}`;
-  const who = row.client || row.guest || "No client";
+  const no = row.bookingNo || `#${row.id}`;
+  const who = row.client || "No client";
   return `${no} · ${who}`;
 }
 
@@ -71,7 +68,7 @@ export default function ExpenseForm({ value, mode, onChange }: Props) {
             label: bookingLabel(row),
             vehicleNo: row.vehNo,
             driver: row.driver,
-            ref: row.bookingNo || row.dsNo || String(row.id),
+            ref: row.bookingNo || String(row.id),
           }))
         );
       } catch {

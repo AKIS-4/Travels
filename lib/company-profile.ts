@@ -14,21 +14,21 @@ export type CompanyProfile = {
   upiId: string;
 };
 
+/** Empty defaults for create/edit — load real values from the API. */
 export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
-  companyName: "ANAND TRAVELS",
-  address:
-    "SHOP NO-8 & 9, SHIVRATNA SOCIETY, OPP SUHAG MANGAL KARYALAY, BIBVEWADI, PUNE - 411037",
-  telephones: "9552211211 / 9422513091 / 9422507531",
-  email: "booking@theanandtravels.com",
+  companyName: "",
+  address: "",
+  telephones: "",
+  email: "",
   website: "",
-  gstin: "27AJYPD3006C1ZH",
-  pan: "NO",
-  gstRate: 5,
-  bankName: "LALA URBAN CO OP BANK LTD",
-  branch: "SHIVAJINAGAR PUNE",
-  accountNumber: "007002100000628",
-  ifsc: "HDFCOCLALAB",
-  upiId: "XXXXX",
+  gstin: "",
+  pan: "",
+  gstRate: 0,
+  bankName: "",
+  branch: "",
+  accountNumber: "",
+  ifsc: "",
+  upiId: "",
 };
 
 import { apiFetch } from "@/lib/api";

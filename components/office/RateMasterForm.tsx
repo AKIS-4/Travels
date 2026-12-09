@@ -12,17 +12,17 @@ import {
 } from "@/lib/rate-master";
 import { loadVehicleTypes } from "@/lib/vehicle-types";
 
+import {
+  fieldInputClass as inputClass,
+  fieldInputCellClass as cellClass,
+} from "@/lib/form-field-classes";
 type Props = {
   value: RatePackageInput;
   mode: "view" | "edit" | "create";
   onChange?: (next: RatePackageInput) => void;
 };
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm outline-none focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
 
-const cellClass =
-  "h-9 w-full rounded-lg border border-stone-200 bg-white px-2 text-sm outline-none focus:border-teal-700/40";
 
 export default function RateMasterForm({ value, mode, onChange }: Props) {
   const editing = mode === "edit" || mode === "create";

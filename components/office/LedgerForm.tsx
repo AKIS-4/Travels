@@ -10,6 +10,10 @@ import {
   type GstType,
 } from "@/lib/ledgers";
 
+import {
+  fieldInputCompactClass as inputClass,
+  fieldTextareaClass as areaClass,
+} from "@/lib/form-field-classes";
 type LedgerFormProps = {
   value: LedgerInput;
   mode: "view" | "edit" | "create";
@@ -57,10 +61,8 @@ function ReadRow({
   );
 }
 
-const inputClass =
-  "h-8 w-full rounded-lg border border-stone-200 bg-white px-2.5 text-sm text-stone-900 outline-none transition focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
-const areaClass =
-  "w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-sm text-stone-900 outline-none transition focus:border-teal-700/40 focus:ring-2 focus:ring-teal-800/10";
+const CONTACT_LABELS = ["Client contact", "Accountant"] as const;
+
 
 export default function LedgerForm({ value, mode, onChange }: LedgerFormProps) {
   const editing = mode === "edit" || mode === "create";
@@ -79,14 +81,11 @@ export default function LedgerForm({ value, mode, onChange }: LedgerFormProps) {
           <ReadRow label="Ledger name" value={value.ledgerName} />
           <ReadRow label="Address" value={value.address} />
           <ReadRow label="Tel / Mobile" value={value.telephones} />
-          <ReadRow
-            label="E-Mail / Web"
-            value={[value.email, value.website].filter(Boolean).join(" / ")}
-          />
+          <ReadRow label="E-Mail" value={value.email} />
           {value.contacts.map((contact) => (
             <ReadRow
               key={contact.slot}
-              label={`Contact ${contact.slot}`}
+              label={CONTACT_LABELS[contact.slot - 1] ?? `Contact ${contact.slot}`}
               value={[contact.name, contact.phone, contact.email]
                 .filter(Boolean)
                 .join(" · ")}
@@ -151,30 +150,20 @@ export default function LedgerForm({ value, mode, onChange }: LedgerFormProps) {
               placeholder="Phone numbers"
             />
           </Field>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Field label="E-Mail">
-              <input
-                type="email"
-                className={inputClass}
-                value={value.email}
-                onChange={(e) => set("email", e.target.value)}
-                placeholder="email@example.com"
-              />
-            </Field>
-            <Field label="Web site">
-              <input
-                className={inputClass}
-                value={value.website}
-                onChange={(e) => set("website", e.target.value)}
-                placeholder="https://"
-              />
-            </Field>
-          </div>
+          <Field label="E-Mail">
+            <input
+              type="email"
+              className={inputClass}
+              value={value.email}
+              onChange={(e) => set("email", e.target.value)}
+              placeholder="email@example.com"
+            />
+          </Field>
           <div className="grid gap-2 sm:grid-cols-2">
             {value.contacts.map((contact, index) => (
               <div key={contact.slot} className="space-y-2 rounded-lg border border-stone-100 p-2">
-                <p className="text-xs font-semibold text-stone-500">
-                  Contact {contact.slot}
+                <p className="text-xs font-semibold text-stone-700">
+                  {CONTACT_LABELS[index] ?? `Contact ${contact.slot}`}
                 </p>
                 <Field label="Name">
                   <input
@@ -229,11 +218,8 @@ export default function LedgerForm({ value, mode, onChange }: LedgerFormProps) {
               value={value.type}
               onChange={(e) => set("type", e.target.value as LedgerType)}
             >
-              {[...LEDGER_TYPES]
-                .sort((a, b) =>
-                  a.localeCompare(b, undefined, { sensitivity: "base" })
-                )
-                .map((type) => (
+              {LEDGER_TYPES.filter((type) => type !== "Capital Account").map(
+                (type) => (
                   <option key={type} value={type}>
                     {type}
                   </option>
